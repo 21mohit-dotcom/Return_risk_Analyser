@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. On Windows, run these from Git Bash or WSL,
 # or copy the command after the colon into PowerShell.
-.PHONY: up down logs migrate test lint fmt data seed test-ml
+.PHONY: up down logs migrate test lint fmt data seed train mlflow test-ml
 
 up:        ## Start the whole stack (db, redis, migrations, api)
 	docker compose up --build -d
@@ -30,6 +30,12 @@ data:      ## Phase 1: download Olist, simulate returns, score the rule baseline
 
 seed:      ## Load data/processed into Postgres (needs `make up` or `docker compose up db`)
 	cd backend && uv run alembic upgrade head && uv run python -m app.db.seed
+
+train:     ## Phase 2: train and compare models, write docs/results/model_comparison.md
+	cd ml && uv run python -m returnguard_ml.model.train
+
+mlflow:    ## Browse training runs at http://127.0.0.1:5000
+	cd ml && uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db
 
 test-ml:   ## Lint, type check and test the ml/ project
 	cd ml && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests && uv run pytest --cov

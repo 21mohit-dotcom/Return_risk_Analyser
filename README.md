@@ -4,7 +4,7 @@
 return request from 0 to 100 for abuse risk, explains *why* with the top reasons,
 and gives fraud analysts a ranked review queue.
 
-> Status: **Phase 1 (data and rule baseline)**. Live demo, model results and architecture diagram arrive in later phases.
+> Status: **Phase 2 (fraud model)**. Live demo and architecture diagram arrive in later phases.
 
 ## The problem
 
@@ -30,7 +30,7 @@ trade fraud caught against customer friction.
 
 ## Tech stack
 
-FastAPI · PostgreSQL · SQLAlchemy 2 · Alembic · Redis · LightGBM · SHAP · MLflow ·
+FastAPI · PostgreSQL · SQLAlchemy 2 · Alembic · Redis · CatBoost · LightGBM · XGBoost · SHAP · MLflow ·
 React + TypeScript · Docker Compose · GitHub Actions · Render · Vercel
 
 ## Run it locally
@@ -90,3 +90,25 @@ The rule scorer is the baseline the Phase 2 model must beat. On the last three
 months of returns (test period), it reaches PR-AUC 0.36 and holds about 10% of
 fraud refund value in the High band. Full table:
 [`docs/results/rule_baseline.md`](docs/results/rule_baseline.md).
+
+## Phase 2 results: the model
+
+Four well-known model families raced on the same features, time folds and
+Optuna budget (40 trials each). The winner was picked on validation months only,
+then everything was tested once on the same last three months. Full report:
+[`docs/results/model_comparison.md`](docs/results/model_comparison.md).
+
+| Model | Tuning score | Test PR-AUC | Fraud caught at its threshold | Total cost (R$) |
+|---|---|---|---|---|
+| Rule baseline (Medium + High) | n/a | 0.36 | 35% | 25,135 |
+| Logistic regression | n/a | 0.62 | 75% | 14,141 |
+| Random Forest | 0.703 | 0.68 | 79% | 12,454 |
+| LightGBM | 0.713 | 0.70 | 83% | 11,126 |
+| XGBoost | 0.716 | 0.70 | 83% | 10,775 |
+| **CatBoost (winner, saved)** | **0.721** | **0.70** | 82% | 11,568 |
+
+The three boosting models are statistically tied on the test months (their
+confidence intervals overlap almost completely); CatBoost won on the tuning
+score, which is the only fair way to choose. Every held return comes with its
+top three reasons (SHAP), for example: "first order came 9 days after signing
+up; returned 1 day after delivery; reason text is vague".
