@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. On Windows, run these from Git Bash or WSL,
 # or copy the command after the colon into PowerShell.
-.PHONY: up down logs migrate test lint fmt data seed train mlflow test-ml demo users score bench
+.PHONY: up down logs migrate test lint fmt data seed train mlflow test-ml demo demo-docker users score bench
 
 up:        ## Start the whole stack (db, redis, migrations, api)
 	docker compose up --build -d
@@ -30,6 +30,9 @@ data:      ## Phase 1: download Olist, simulate returns, score the rule baseline
 
 seed:      ## Load data/processed into Postgres (needs `make up` or `docker compose up db`)
 	cd backend && uv run alembic upgrade head && uv run python -m app.db.seed
+
+demo-docker: ## Everything (data, model, DB, logins) inside Docker: no uv needed
+	docker compose --profile setup run --rm setup && docker compose restart api
 
 demo:      ## Phase 3: seed the DB, create demo logins, batch-score the test months
 	$(MAKE) seed users score
