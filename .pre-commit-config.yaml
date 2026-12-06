@@ -1,7 +1,10 @@
 # pre-commit runs these checks automatically on every `git commit`, so bad
 # formatting or a leaked secret never reaches GitHub. CI runs the same checks.
-#   Install once:   cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
+#   Install once:   cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml \
+#                     --hook-type pre-commit --hook-type commit-msg
 #   Run manually:   uv run pre-commit run --all-files --config ../.pre-commit-config.yaml
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -23,3 +26,12 @@ repos:
         files: ^backend/
       - id: ruff-format
         files: ^backend/
+
+  # Keeps commit history attributed to the human author only.
+  - repo: local
+    hooks:
+      - id: no-ai-attribution
+        name: block AI co-author trailers in commit messages
+        entry: python scripts/check_commit_attribution.py
+        language: system
+        stages: [commit-msg]
