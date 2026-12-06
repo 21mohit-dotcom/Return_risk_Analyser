@@ -16,6 +16,7 @@ from sklearn.linear_model import LogisticRegression
 from returnguard_ml.model.dataset import encode_categoricals
 from returnguard_ml.model.explain import reason_codes
 from returnguard_ml.model.metrics import CostModel, expected_value_flags
+from returnguard_ml.model.zoo import Candidate
 
 _EPS = 1e-6
 
@@ -47,7 +48,7 @@ class PlattCalibrator:
 
 @dataclass
 class ReturnRiskModel:
-    booster: Any  # lightgbm.LGBMClassifier
+    estimator: Candidate  # the winning model family, already trained
     calibrator: PlattCalibrator
     features: list[str]
     threshold: float
@@ -55,8 +56,7 @@ class ReturnRiskModel:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def raw_proba(self, frame: pd.DataFrame) -> np.ndarray:
-        x = encode_categoricals(frame)[self.features]
-        return np.asarray(self.booster.predict_proba(x)[:, 1])
+        return self.estimator.predict(encode_categoricals(frame))
 
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
         """Calibrated probability that each return is fraud."""
@@ -66,7 +66,7 @@ class ReturnRiskModel:
         """Probability, hold/approve decision and the top reasons, per return."""
         x = encode_categoricals(frame)
         p = self.predict_proba(x)
-        contrib = np.asarray(self.booster.predict(x[self.features], pred_contrib=True))
+        contrib = self.estimator.contributions(x)
         return pd.DataFrame(
             {
                 "fraud_probability": p,

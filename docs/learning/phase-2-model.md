@@ -16,19 +16,20 @@ model/dataset.py   one row per return, built only from facts known before it
         │          (point-in-time features), then split by time
         ▼
  ┌─────────── train (before Mar 2018) ───────────┐ valid (Mar to May) │ test (Jun to Aug)
- │ rules · logistic regression · LightGBM         │ tune, calibrate,   │ scored ONCE
- │ Optuna searches LightGBM settings              │ pick threshold     │
+ │ reference: rules · logistic regression         │ tune, calibrate,   │ scored ONCE
+ │ race: Random Forest · LightGBM · XGBoost ·     │ pick threshold,    │
+ │       CatBoost, 40 Optuna trials each          │ pick the winner    │
  └────────────────────────────────────────────────┘
         │
         ▼
 model/train.py ─► docs/results/model_comparison.md   (the comparison table)
-              ─► models/returnguard_lgbm.joblib     (Phase 3's API loads this)
+              ─► models/returnguard_model.joblib    (the winner; Phase 3's API loads this)
               ─► mlruns/                            (every run, in MLflow)
 ```
 
-Headline: on the test months the model reaches **PR-AUC 0.70 against 0.36 for
-the rules**, catches **83% of fraud instead of 35%**, and cuts the total cost of
-fraud plus reviews from **R$ 25,135 to R$ 11,126**.
+Headline: on the test months the winning model (CatBoost) reaches **PR-AUC
+0.70 against 0.36 for the rules**, catches **82% of fraud instead of 35%**, and
+cuts the total cost of fraud plus reviews from **R$ 25,135 to R$ 11,568**.
 
 ## 2. Framing the problem
 
@@ -89,22 +90,41 @@ is exactly what experiment tracking is for.
 Interview line: *"Tree models do not extrapolate. Any feature whose distribution
 shifts with time needs to be normalised, or the model will silently decay."*
 
-## 6. The models, simplest first
+## 6. The models, simplest first, then a fair race
 
-| Model | Test PR-AUC (95% CI) | Why it is here |
-|---|---|---|
-| Rule baseline | 0.357 (0.31 to 0.41) | What the business has today |
-| Logistic regression | 0.618 (0.56 to 0.68) | Simple, explainable ML; proves the features work |
-| LightGBM, default settings | 0.691 (0.63 to 0.75) | Trees capture interactions ("fast return AND vague reason") |
-| LightGBM, tuned with Optuna | 0.700 (0.64 to 0.76) | Best, but only slightly |
+Always build a ladder from simple to complex. If the fancy model does not beat
+the simple one, you have learnt something about the data (as with drift above).
 
-Always build the ladder. If the fancy model does not beat the simple one, you
-have learnt something about the data (as with drift above).
+| Model | Family, in one line | Tuning score | Test PR-AUC (95% CI) |
+|---|---|---|---|
+| Rule baseline | Hand-written points (Phase 1) | n/a | 0.357 (0.31 to 0.41) |
+| Logistic regression | One weight per feature, a straight line | n/a | 0.618 (0.56 to 0.68) |
+| Random Forest | Hundreds of deep trees built independently, then they vote (bagging) | 0.703 | 0.679 (0.61 to 0.75) |
+| LightGBM | Trees built one after another, each fixing the last one's mistakes (boosting); grows the best leaf first | 0.713 | 0.700 (0.64 to 0.76) |
+| XGBoost | Boosting, grows trees level by level; the classic Kaggle winner | 0.716 | 0.696 (0.63 to 0.76) |
+| **CatBoost (winner)** | Boosting with symmetric trees and clever handling of categories | **0.721** | 0.700 (0.63 to 0.76) |
+
+**How the race was kept fair** (`model/zoo.py`, `tune()` in `train.py`): every
+candidate sees the same features, the same two expanding time folds, the same
+40 Optuna trials, the same calibration and the same cost-based threshold rule.
+
+**How the winner was chosen:** by the *tuning score* (mean PR-AUC on the time
+folds), never by the test score. If you pick the model with the best test score,
+you have used the test set to make a decision, and its score is no longer an
+honest estimate. This is called *selection bias* or "overfitting to the test
+set", and it is a favourite interview trap.
 
 **Be honest about noise.** The intervals come from bootstrapping the test set.
-Tuning added about 0.01, and the intervals overlap, so tuning is not a proven
-win here. Fraud is rare (about 240 cases in test), so a few points of PR-AUC can be
-luck. Saying this out loud in an interview is a strength.
+The three boosting models are within 0.004 PR-AUC of each other and their
+intervals overlap almost completely: they are tied. XGBoost even had the lowest
+test cost (R$ 10,775 against CatBoost's R$ 11,568). Fraud is rare (about 240
+cases in test), so differences this small are luck. What is *not* luck: every
+tree model beats logistic regression, and everything beats the rules. Saying
+this out loud in an interview is a strength.
+
+Why boosting usually beats a forest on tabular data: a forest averages many
+independent trees, which reduces variance; boosting builds trees in sequence to
+reduce bias, so it squeezes out more signal when there is a lot of it.
 
 ## 7. Metrics that matter for fraud
 
@@ -113,16 +133,18 @@ luck. Saying this out loud in an interview is a strength.
 - **ROC-AUC** looks flattering on imbalanced data (rules already score 0.80),
   because it gives as much weight to the many easy honest returns.
 - **Recall at 80% precision:** "if analysts accept 1 false alarm in 5, how much
-  fraud do we catch?" Rules: 0%. Model: 37%.
+  fraud do we catch?" Rules: 0%. CatBoost: 47%.
 - **Precision in the top 5%:** the quality of the first page of the review queue.
 
 ## 8. Optuna in one paragraph
 
 Optuna tries settings (tree size, learning rate, regularisation), scores each
 trial on the time folds, and uses a TPE sampler to propose the next trial near
-the good ones instead of searching a grid. The number of trees is not searched:
-**early stopping** adds trees until the validation log loss stops improving. Each
-trial is logged as a nested MLflow run.
+the good ones instead of searching a grid. For the boosting models the number of
+trees is not searched: **early stopping** adds trees until the validation log
+loss stops improving. A forest has no early stopping (its trees are independent),
+so it gets a fixed 300 trees. Each trial is logged as a nested MLflow run, so you
+can compare all 160 trials in the UI.
 
 ## 9. Calibration: making 0.3 mean 30%
 
@@ -131,7 +153,7 @@ money, so it must be a real probability. **Platt scaling** fits a tiny logistic
 regression on the model's log-odds, using the validation months. It never
 changes the ranking (PR-AUC is identical), only the scale.
 
-Here LightGBM was already close (expected calibration error 0.015 before, 0.013
+Here CatBoost was already close (expected calibration error 0.018 before, 0.014
 after) because it trains on log loss without class weights. Calibration matters
 much more if you use `scale_pos_weight` or oversampling, which push every score
 up. Know both facts. Platt scaling has two parameters, so it is safe with a few
@@ -147,23 +169,26 @@ assumptions, so they are written down and easy to change):
 | Fraud | lose the refund | R$ 8 review |
 | Honest | nothing | R$ 8 review + R$ 20 customer friction |
 
-We try every cut-off on the validation months and keep the cheapest (0.20), then
-apply it unchanged to test. A second policy uses the refund itself: hold when
-`p × refund > 8 + (1 − p) × 20`, so a R$ 900 phone is held at a lower probability
-than a R$ 30 T-shirt. Both cut the cost by about 64% against no screening.
+Each model gets its own cut-off: we try every one on the validation months and
+keep the cheapest (0.23 for CatBoost), then apply it unchanged to test. A second
+policy uses the refund itself: hold when `p × refund > 8 + (1 − p) × 20`, so a
+R$ 900 phone is held at a lower probability than a R$ 30 T-shirt. Both cut the
+cost by about 63 to 65% against no screening.
 
 | Test months | Held | Fraud caught | Total cost |
 |---|---|---|---|
 | No screening | 0 | 0% | R$ 30,899 |
 | Rules: Medium and High | 222 | 35% | R$ 25,135 |
-| Model, cost-optimal threshold | 373 | 83% | R$ 11,126 |
+| CatBoost, cost-optimal threshold | 353 | 82% | R$ 11,568 |
+| CatBoost, expected-value rule | 363 | 80% | R$ 10,849 |
 
 ## 11. SHAP reason codes
 
 SHAP splits one prediction into a push from each feature, and the pushes add up
-exactly to the model's score. LightGBM computes them itself with
-`predict(..., pred_contrib=True)` (the same TreeSHAP algorithm as the `shap`
-library, without the extra dependency). `explain.py` takes the three largest
+exactly to the model's score (`test_model_zoo.py` checks this for every model).
+Each library computes them its own way: CatBoost's `ShapValues`, LightGBM's
+`pred_contrib`, XGBoost's `pred_contribs`, and the `shap` library for the
+forest. All use the same TreeSHAP algorithm. `explain.py` takes the three largest
 positive pushes and turns them into sentences:
 
 > first order came 9 days after signing up; returned 1 day after delivery;
@@ -190,7 +215,7 @@ to a hosted server and adds a model registry.
 
 ```bash
 make data        # Phase 1 CSVs, if you do not have them
-make train       # about 1 minute; writes the report and the model
+make train       # 15 to 20 minutes (4 models x 40 trials); writes the report and the model
 make mlflow      # browse the runs
 make test-ml     # lint, types and tests
 ```
@@ -201,9 +226,11 @@ make test-ml     # lint, types and tests
    in MLflow and explain the gap.
 2. Change `honest_friction_cost` to 100. What happens to the threshold and the
    number of held returns? Why?
-3. Set `scale_pos_weight=8` in `fit_lgbm` and compare the calibration table with
-   and without the Platt step.
-4. Add a feature you think is predictive. Write the leakage test first.
+3. Add `"scale_pos_weight": 8` to `XGBoostCandidate.suggest` and compare the
+   calibration of its raw and calibrated scores.
+4. Add a fifth candidate to `zoo.py` (for example scikit-learn's
+   `HistGradientBoostingClassifier`). The race and the report pick it up.
+5. Add a feature you think is predictive. Write the leakage test first.
 
 ## 15. Interview questions you can now answer
 
@@ -216,6 +243,10 @@ make test-ml     # lint, types and tests
   validation; never on test.)
 - What does calibration do, and when do you need it?
 - How does SHAP work, and how would you show an analyst why a return was held?
-- Your tuned model beats the default by 0.01. Is that real? (Bootstrap interval.)
+- Three models score within 0.004 of each other. Which do you ship, and how do
+  you choose without cheating? (Tuning score on validation folds; bootstrap
+  intervals show it is a tie; then prefer the simpler or cheaper one to run.)
+- Random Forest vs gradient boosting: what is the difference? (Bagging reduces
+  variance; boosting reduces bias.) Why might CatBoost suit categorical data?
 - How would you deploy and monitor this? (Phase 3 to 6: an API that loads
   `ReturnRiskModel`, a rule fallback, logging of scores, drift checks, retraining.)

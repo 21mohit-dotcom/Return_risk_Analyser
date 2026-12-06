@@ -1,7 +1,8 @@
 """Reason codes: why did the model flag this return?
 
-LightGBM computes exact TreeSHAP values itself (`pred_contrib=True`), the same
-algorithm the `shap` library's TreeExplainer uses. Each value is how much one
+Each model family computes exact TreeSHAP values (see `zoo.py`: LightGBM's
+`pred_contrib`, XGBoost's `pred_contribs`, CatBoost's `ShapValues`, or the `shap`
+library for Random Forest). Each value is how much one
 feature pushed this return's score up or down, in log-odds, from the average.
 The base value plus all contributions equals the model's raw score exactly.
 
@@ -115,7 +116,7 @@ def reason_codes(
 ) -> list[list[str]]:
     """For each row, the top_k features that pushed its risk up the most, as sentences.
 
-    `contributions` is LightGBM's pred_contrib output: one column per feature plus
+    `contributions` is a Candidate's SHAP output: one column per feature plus
     the base value in the last column.
     """
     out: list[list[str]] = []

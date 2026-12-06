@@ -36,11 +36,19 @@ def test_every_model_is_compared(result: TrainResult) -> None:
     assert list(result.ranking.index) == [
         "Rule baseline",
         "Logistic regression",
-        "LightGBM (default)",
-        "LightGBM (tuned)",
-        "LightGBM (tuned + calibrated)",
+        "Random Forest",
+        "LightGBM",
+        "XGBoost",
+        "CatBoost",
     ]
     assert result.ranking["test_pr_auc"].between(0, 1).all()
+
+
+def test_winner_is_chosen_by_tuning_score_not_test(result: TrainResult) -> None:
+    candidates = result.ranking.loc[["Random Forest", "LightGBM", "XGBoost", "CatBoost"]]
+    assert result.winner == candidates["tuning_score"].astype(float).idxmax()
+    assert result.model.metadata["model_family"] == result.winner
+    assert set(result.params) == set(candidates.index)
 
 
 def test_policies_are_costed(result: TrainResult) -> None:
@@ -53,7 +61,7 @@ def test_policies_are_costed(result: TrainResult) -> None:
 def test_report_has_every_section(result: TrainResult) -> None:
     text = report(result, TRAIN_CFG)
     for heading in ("Ranking quality", "Drift check", "Calibration", "Money", "SHAP",
-                    "Reason codes", "Tuned LightGBM"):  # fmt: skip
+                    "Reason codes", "Tuned settings", "Winner:"):  # fmt: skip
         assert heading in text
 
 

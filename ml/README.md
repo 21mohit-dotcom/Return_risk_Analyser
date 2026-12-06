@@ -25,13 +25,13 @@ uv run python -m app.db.seed
 ## Phase 2: train the model
 
 ```bash
-uv run python -m returnguard_ml.model.train      # about 1 minute; needs the Phase 1 CSVs
+uv run python -m returnguard_ml.model.train      # 15 to 20 minutes; needs the Phase 1 CSVs
 uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db   # browse runs
 ```
 
 It writes `docs/results/model_comparison.md` and saves the model to
-`models/returnguard_lgbm.joblib` (not committed; rebuild it with the command).
-Add `--trials 10` for a quicker search or `--no-mlflow` to skip tracking.
+`models/returnguard_model.joblib` (not committed; rebuild it with the command).
+Add `--trials 10` for a quicker search (about 5 minutes) or `--no-mlflow` to skip tracking.
 
 Open `notebooks/01_eda.ipynb` to see the data explored with charts
 (`uv run jupyter` is not installed; open it in VS Code or view it on GitHub).
@@ -62,7 +62,8 @@ src/returnguard_ml/
   evaluate_rules.py    PR-AUC, recall at 80% precision, refunds held, per band
   model/dataset.py     one leak-free row per return, drift-safe features, time split
   model/metrics.py     PR-AUC, calibration error, R$ cost of decisions, best threshold
-  model/train.py       rules vs logistic vs LightGBM, Optuna, calibration, MLflow, report
+  model/zoo.py         candidates: Random Forest, LightGBM, XGBoost, CatBoost (one interface)
+  model/train.py       fair race with Optuna, pick the winner, calibration, MLflow, report
   model/explain.py     SHAP reason codes in plain words
   model/predict.py     ReturnRiskModel: the saved model the Phase 3 API will load
 notebooks/01_eda.ipynb exploration with charts

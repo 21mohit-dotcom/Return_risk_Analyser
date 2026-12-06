@@ -1,16 +1,19 @@
-"""Phase 2: train the ReturnGuard fraud model and compare it with the rule baseline.
+"""Phase 2: train the ReturnGuard fraud model and choose it fairly among several.
 
-    uv run python -m returnguard_ml.model.train            # about 1 to 2 minutes
+    uv run python -m returnguard_ml.model.train    # 15 to 20 minutes; --trials 10 for ~5
     uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db   # browse runs
 
 Steps:
   1. Build one leak-free row per return and split by time (train / valid / test).
-  2. Fit, from simplest to strongest: the rule baseline, logistic regression,
-     LightGBM with default settings, LightGBM tuned with Optuna on the valid months.
-  3. Calibrate the tuned model's probabilities (Platt scaling, fitted on valid).
-  4. Pick the hold threshold that costs the least R$ on valid.
-  5. Score the untouched test months once, and write docs/results/model_comparison.md.
-  6. Save the model to models/returnguard_lgbm.joblib and log everything to MLflow.
+  2. Reference points: the rule baseline and logistic regression.
+  3. Candidates: Random Forest, LightGBM, XGBoost and CatBoost. Each gets the same
+     Optuna budget on the same expanding time folds.
+  4. Per candidate: refit on train, calibrate on valid (Platt scaling), pick the hold
+     threshold that costs the least R$ on valid.
+  5. The winner is the candidate with the best tuning score. Test data plays no
+     part in that choice: picking by test score would make the test score optimistic.
+  6. Score the untouched test months once and write docs/results/model_comparison.md.
+  7. Save the winner to models/returnguard_model.joblib and log everything to MLflow.
 """
 
 from __future__ import annotations
@@ -18,13 +21,12 @@ from __future__ import annotations
 import argparse
 import contextlib
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import lightgbm as lgb
 import numpy as np
 import optuna
 import pandas as pd
@@ -59,12 +61,16 @@ from returnguard_ml.model.metrics import (
     ranking_metrics,
 )
 from returnguard_ml.model.predict import PlattCalibrator, ReturnRiskModel
+from returnguard_ml.model.zoo import CANDIDATES, Candidate
 from returnguard_ml.paths import MLRUNS_DIR, MODELS_DIR, PROCESSED_DIR, RESULTS_DIR
 
 log = logging.getLogger(__name__)
 
 EXPERIMENT = "returnguard-phase2"
 FRAUD_PATTERNS = ("wardrobing", "item_swap", "refund_not_returned")
+RULES = "Rule baseline"
+LOGISTIC = "Logistic regression"
+Folds = list[tuple[pd.DataFrame, pd.DataFrame]]
 
 
 @dataclass(frozen=True)
@@ -73,96 +79,56 @@ class TrainConfig:
     n_trials: int = 40
     split: SplitConfig = field(default_factory=SplitConfig)
     cost: CostModel = field(default_factory=CostModel)
+    candidates: tuple[type[Candidate], ...] = CANDIDATES
 
 
 # --------------------------------------------------------------------------------------
-# Models
+# Reference model: logistic regression
 # --------------------------------------------------------------------------------------
 
 
-def _xy(df: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray]:
-    return df[MODEL_FEATURES], df["is_fraud"].to_numpy(dtype=int)
+def _logistic_x(df: pd.DataFrame) -> pd.DataFrame:
+    x = df[MODEL_FEATURES]
+    return x.assign(**{c: x[c].astype(object) for c in CATEGORICAL_FEATURES})
 
 
 def fit_logistic(train: pd.DataFrame, seed: int) -> Pipeline:
-    """A linear model: the honest 'simple ML' baseline between rules and boosting."""
+    """A linear model: the honest 'simple ML' baseline between rules and trees."""
     cats = list(CATEGORICAL_FEATURES)
-    prep = ColumnTransformer(
-        [
-            (
-                "num",
-                make_pipeline(SimpleImputer(strategy="median"), StandardScaler()),
-                NUMERIC_FEATURES,
-            ),
-            (
-                "cat",
-                make_pipeline(
-                    SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")
-                ),
-                cats,
-            ),
-        ]
+    num_pipe = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())
+    cat_pipe = make_pipeline(
+        SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")
     )
+    prep = ColumnTransformer([("num", num_pipe, NUMERIC_FEATURES), ("cat", cat_pipe, cats)])
     model = Pipeline([("prep", prep), ("lr", LogisticRegression(max_iter=2000, random_state=seed))])
-    x, y = _xy(train)
-    x = x.assign(**{c: x[c].astype(object) for c in cats})
-    model.fit(x, y)
+    model.fit(_logistic_x(train), train["is_fraud"].to_numpy(dtype=int))
     return model
 
 
 def predict_logistic(model: Pipeline, df: pd.DataFrame) -> np.ndarray:
-    x = df[MODEL_FEATURES]
-    x = x.assign(**{c: x[c].astype(object) for c in CATEGORICAL_FEATURES})
-    return np.asarray(model.predict_proba(x)[:, 1])
+    return np.asarray(model.predict_proba(_logistic_x(df))[:, 1])
 
 
-def _base_lgbm_params(seed: int) -> dict[str, Any]:
-    return {
-        "objective": "binary",
-        "random_state": seed,
-        "deterministic": True,
-        "force_col_wise": True,
-        "n_jobs": 1,
-        "verbose": -1,
-    }
+# --------------------------------------------------------------------------------------
+# Tuning: the same budget and the same time folds for every candidate
+# --------------------------------------------------------------------------------------
 
 
-def _proba(model: lgb.LGBMClassifier, df: pd.DataFrame) -> np.ndarray:
-    return np.asarray(model.predict_proba(df[MODEL_FEATURES]))[:, 1]
+@dataclass
+class Tuned:
+    params: dict[str, Any]
+    n_trees: int | None  # from early stopping; None for models without it
+    score: float  # mean PR-AUC over the time folds
 
 
-def fit_lgbm(
-    train: pd.DataFrame,
-    valid: pd.DataFrame | None,
-    params: dict[str, Any],
-    seed: int,
-) -> lgb.LGBMClassifier:
-    """Fit LightGBM; with `valid`, stop adding trees once valid PR-AUC stops improving."""
-    x, y = _xy(train)
-    model = lgb.LGBMClassifier(**{**_base_lgbm_params(seed), **params})
-    if valid is None:
-        model.fit(x, y)
-        return model
-    xv, yv = _xy(valid)
-    model.fit(
-        x,
-        y,
-        eval_X=(xv,),
-        eval_y=(yv,),
-        # Log loss is smooth, so it is a steadier stopping signal than PR-AUC.
-        eval_metric="binary_logloss",
-        callbacks=[lgb.early_stopping(200, first_metric_only=True, verbose=False)],
-    )
-    return model
-
-
-def tune_lgbm(
-    folds: list[tuple[pd.DataFrame, pd.DataFrame]],
+def tune(
+    cls: type[Candidate],
+    folds: Folds,
     n_trials: int,
     seed: int,
-    on_trial: Any = None,
-) -> dict[str, Any]:
-    """Search LightGBM settings with Optuna (TPE).
+    on_trial: Callable[[int, dict[str, Any], float], None] | None = None,
+) -> Tuned:
+    """Search a candidate's settings with Optuna (TPE).
 
     Objective: mean PR-AUC over expanding time folds. One validation window has only
     about 250 fraud cases, so its PR-AUC moves by a few points by luck alone;
@@ -170,25 +136,18 @@ def tune_lgbm(
     """
 
     def objective(trial: optuna.Trial) -> float:
-        params = {
-            "n_estimators": 3000,
-            "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.1, log=True),
-            "num_leaves": trial.suggest_int("num_leaves", 4, 64, log=True),
-            "min_child_samples": trial.suggest_int("min_child_samples", 10, 200, log=True),
-            "subsample": trial.suggest_float("subsample", 0.5, 1.0),
-            "subsample_freq": 1,
-            "colsample_bytree": trial.suggest_float("colsample_bytree", 0.3, 1.0),
-            "reg_lambda": trial.suggest_float("reg_lambda", 1e-3, 30.0, log=True),
-            "min_split_gain": trial.suggest_float("min_split_gain", 0.0, 1.0),
-        }
+        cand = cls(seed)
+        params = cand.suggest(trial)
         pr_aucs, iterations = [], []
         for train_df, valid_df in folds:
-            model = fit_lgbm(train_df, valid_df, params, seed)
-            p = _proba(model, valid_df)
-            pr_aucs.append(ranking_metrics(valid_df["is_fraud"].to_numpy(dtype=int), p)["pr_auc"])
-            iterations.append(int(model.best_iteration_ or params["n_estimators"]))
+            cand.fit(train_df, valid_df, params)
+            y = valid_df["is_fraud"].to_numpy(dtype=int)
+            pr_aucs.append(ranking_metrics(y, cand.predict(valid_df))["pr_auc"])
+            if cand.best_iteration is not None:
+                iterations.append(cand.best_iteration)
         score = float(np.mean(pr_aucs))
-        trial.set_user_attr("n_estimators", int(np.mean(iterations)))
+        trial.set_user_attr("n_trees", int(np.mean(iterations)) if iterations else None)
+        trial.set_user_attr("params", params)
         if on_trial is not None:
             on_trial(trial.number, params, score)
         return score
@@ -196,15 +155,8 @@ def tune_lgbm(
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed))
     study.optimize(objective, n_trials=n_trials)
-    best = dict(study.best_params)
-    best["n_estimators"] = study.best_trial.user_attrs["n_estimators"]
-    best["subsample_freq"] = 1
-    return best
-
-
-# --------------------------------------------------------------------------------------
-# Experiment tracking (MLflow). A no-op when tracking is off, e.g. in tests.
-# --------------------------------------------------------------------------------------
+    best = study.best_trial
+    return Tuned(best.user_attrs["params"], best.user_attrs["n_trees"], float(best.value or 0.0))
 
 
 class Tracker:
@@ -254,151 +206,216 @@ class Tracker:
 
 
 @dataclass
+# --------------------------------------------------------------------------------------
+# The pipeline
+# --------------------------------------------------------------------------------------
+
+
+@dataclass
+class Scored:
+    """One model's calibrated scores, its threshold, and how it did."""
+
+    name: str
+    tuning_score: float
+    params: dict[str, Any]
+    calibrator: PlattCalibrator | None
+    raw_valid: np.ndarray
+    raw_test: np.ndarray
+    p_valid: np.ndarray
+    p_test: np.ndarray
+    threshold: float
+    estimator: Candidate | None = None
+
+
+@dataclass
 class TrainResult:
     model: ReturnRiskModel
+    winner: str
     split: Split
-    ranking: pd.DataFrame  # rows = model, columns = metric, for valid and test
+    ranking: pd.DataFrame  # one row per model
     calibration: pd.DataFrame
     costs: pd.DataFrame
     pattern_recall: pd.DataFrame
     importance: pd.DataFrame
     examples: pd.DataFrame
-    best_params: dict[str, Any]
+    params: dict[str, dict[str, Any]]
 
 
 def _prefixed(prefix: str, d: dict[str, float]) -> dict[str, float]:
     return {f"{prefix}_{k}": v for k, v in d.items()}
 
 
+def _calibrate_and_threshold(
+    name: str,
+    raw_va: np.ndarray,
+    raw_te: np.ndarray,
+    va: pd.DataFrame,
+    cost: CostModel,
+    **kw: Any,
+) -> Scored:
+    y_va = va["is_fraud"].to_numpy(dtype=int)
+    cal = PlattCalibrator().fit(raw_va, y_va)
+    p_va, p_te = cal.predict(raw_va), cal.predict(raw_te)
+    threshold, _ = best_threshold(y_va, p_va, va["refund_amount"].to_numpy(dtype=float), cost)
+    return Scored(
+        name=name,
+        calibrator=cal,
+        raw_valid=raw_va,
+        raw_test=raw_te,
+        p_valid=p_va,
+        p_test=p_te,
+        threshold=threshold,
+        **kw,
+    )
+
+
 def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None) -> TrainResult:
     tracker = tracker or Tracker(None)
     split = time_split(frame, cfg.split)
+    folds = time_folds(frame, cfg.split.tuning_cuts())
     tr, va, te = split.train, split.valid, split.test
     y_va, y_te = va["is_fraud"].to_numpy(dtype=int), te["is_fraud"].to_numpy(dtype=int)
+    refund_te = te["refund_amount"].to_numpy(dtype=float)
     log.info("train %d, valid %d, test %d returns", len(tr), len(va), len(te))
 
-    scores: dict[str, tuple[np.ndarray, np.ndarray]] = {}  # name -> (valid, test)
-
+    # Reference points.
     rules_va = score_all(va)["rule_score"].to_numpy() / 100
     rules_te = score_all(te)["rule_score"].to_numpy() / 100
-    scores["Rule baseline"] = (rules_va, rules_te)
-
+    rules = Scored(RULES, float("nan"), {}, None, rules_va, rules_te, rules_va, rules_te, 0.705)
     logistic = fit_logistic(tr, cfg.seed)
-    scores["Logistic regression"] = (predict_logistic(logistic, va), predict_logistic(logistic, te))
-
-    default = fit_lgbm(tr, None, {}, cfg.seed)
-    scores["LightGBM (default)"] = (
-        _proba(default, va),
-        _proba(default, te),
+    logit_scored = _calibrate_and_threshold(
+        LOGISTIC,
+        predict_logistic(logistic, va),
+        predict_logistic(logistic, te),
+        va,
+        cfg.cost,
+        tuning_score=float("nan"),
+        params={},
     )
 
-    with tracker.run("optuna-search"):
+    # The race: same folds, same budget.
+    candidates: list[Scored] = []
+    for cls in cfg.candidates:
+        log.info("tuning %s (%d trials)", cls.name, cfg.n_trials)
+        with tracker.run(f"{cls.name} search"):
 
-        def on_trial(number: int, params: dict[str, Any], pr_auc: float) -> None:
-            with tracker.run(f"trial-{number:03d}"):
-                tracker.log(params=params, metrics={"mean_fold_pr_auc": pr_auc})
+            def on_trial(number: int, params: dict[str, Any], score: float) -> None:
+                with tracker.run(f"{cls.name} trial {number:03d}"):  # noqa: B023
+                    tracker.log(params=params, metrics={"mean_fold_pr_auc": score})
 
-        folds = time_folds(frame, cfg.split.tuning_cuts())
-        best_params = tune_lgbm(folds, cfg.n_trials, cfg.seed, on_trial)
-        tracker.log(params=best_params)
-    tuned = fit_lgbm(tr, None, best_params, cfg.seed)
-    raw_va = _proba(tuned, va)
-    raw_te = _proba(tuned, te)
-    scores["LightGBM (tuned)"] = (raw_va, raw_te)
-
-    calibrator = PlattCalibrator().fit(raw_va, y_va)
-    cal_va, cal_te = calibrator.predict(raw_va), calibrator.predict(raw_te)
-    scores["LightGBM (tuned + calibrated)"] = (cal_va, cal_te)
-
-    ranking = pd.DataFrame(
-        {
-            name: {
-                **_prefixed("valid", ranking_metrics(y_va, v)),
-                **_prefixed("test", ranking_metrics(y_te, t)),
-            }
-            for name, (v, t) in scores.items()
-        }
-    ).T
-    ci = {name: bootstrap_pr_auc_ci(y_te, t, seed=cfg.seed) for name, (_, t) in scores.items()}
-    ranking["test_pr_auc_low"] = [ci[n][0] for n in ranking.index]
-    ranking["test_pr_auc_high"] = [ci[n][1] for n in ranking.index]
-    for name, (v, t) in scores.items():
-        with tracker.run(name):
-            tracker.log(
-                metrics={
-                    **_prefixed("valid", ranking_metrics(y_va, v)),
-                    **_prefixed("test", ranking_metrics(y_te, t)),
-                }
+            tuned = tune(cls, folds, cfg.n_trials, cfg.seed, on_trial)
+            cand = cls(cfg.seed)
+            final = cand.final_params(tuned.params, tuned.n_trees)
+            cand.fit(tr, None, final)
+            scored = _calibrate_and_threshold(
+                cls.name,
+                cand.predict(va),
+                cand.predict(te),
+                va,
+                cfg.cost,
+                tuning_score=tuned.score,
+                params=final,
+                estimator=cand,
             )
+            tracker.log(
+                params=final,
+                metrics={
+                    "tuning_score": tuned.score,
+                    **_prefixed("test", ranking_metrics(y_te, scored.p_test)),
+                },
+            )
+        candidates.append(scored)
+
+    # Choose on validation evidence only.
+    best = max(candidates, key=lambda s: s.tuning_score)
+    log.info("winner: %s (tuning PR-AUC %.3f)", best.name, best.tuning_score)
+    everyone = [rules, logit_scored, *candidates]
+
+    rows = {}
+    for s in everyone:
+        lo, hi = bootstrap_pr_auc_ci(y_te, s.p_test, seed=cfg.seed)
+        rows[s.name] = {
+            "tuning_score": s.tuning_score,
+            **_prefixed("valid", ranking_metrics(y_va, s.p_valid)),
+            **_prefixed("test", ranking_metrics(y_te, s.p_test)),
+            "test_pr_auc_low": lo,
+            "test_pr_auc_high": hi,
+        }
+    ranking = pd.DataFrame(rows).T
 
     calibration = pd.DataFrame(
         {
-            "Before calibration": probability_metrics(y_te, raw_te),
-            "After calibration": probability_metrics(y_te, cal_te),
+            "Before calibration": probability_metrics(y_te, best.raw_test),
+            "After calibration": probability_metrics(y_te, best.p_test),
         }
     ).T
 
-    # Money: choose the threshold on valid, then apply it unchanged to test.
-    threshold, _ = best_threshold(y_va, cal_va, va["refund_amount"].to_numpy(), cfg.cost)
-    refund_te = te["refund_amount"].to_numpy(dtype=float)
-    policies = {
+    # Money: each model at its own threshold, chosen on valid and applied unchanged.
+    policies: dict[str, np.ndarray] = {
         "Approve everything (no screening)": np.zeros(len(te), dtype=bool),
         "Rules: hold High band": rules_te * 100 > 70,
         "Rules: hold Medium and High": rules_te * 100 > 40,
-        f"Model: hold if p >= {threshold:.2f} (cost-optimal on valid)": cal_te >= threshold,
-        "Model: hold if expected loss > cost of holding": expected_value_flags(
-            cal_te, refund_te, cfg.cost
-        ),
     }
+    for s in [logit_scored, *candidates]:
+        policies[f"{s.name}: hold if p >= {s.threshold:.2f}"] = s.p_test >= s.threshold
+    policies[f"{best.name}: hold if expected loss > cost of holding"] = expected_value_flags(
+        best.p_test, refund_te, cfg.cost
+    )
     costs = pd.DataFrame(
         {name: decision_cost(y_te, refund_te, f, cfg.cost) for name, f in policies.items()}
     ).T
-    baseline_cost = costs["total_cost"].iloc[0]
-    costs["saving_vs_no_screening"] = baseline_cost - costs["total_cost"]
+    costs["saving_vs_no_screening"] = costs["total_cost"].iloc[0] - costs["total_cost"]
 
-    model_flags = cal_te >= threshold
+    best_flags = best.p_test >= best.threshold
     pattern_recall = pd.DataFrame(
         {
             pattern: {
                 "fraud returns": int((m := (te["fraud_pattern"] == pattern).to_numpy()).sum()),
                 "rules High band": float((rules_te[m] * 100 > 70).mean()) if m.any() else 0.0,
-                "model": float(model_flags[m].mean()) if m.any() else 0.0,
+                "model": float(best_flags[m].mean()) if m.any() else 0.0,
             }
             for pattern in FRAUD_PATTERNS
         }
     ).T
 
-    contrib = np.asarray(tuned.predict(te[MODEL_FEATURES], pred_contrib=True))
-    importance = global_importance(contrib, MODEL_FEATURES)
-    top = np.argsort(-cal_te, kind="stable")[:3]
+    assert best.estimator is not None  # noqa: S101  (candidates always carry one)
+    sample = te.sample(min(len(te), 1000), random_state=cfg.seed)
+    importance = global_importance(best.estimator.contributions(sample), MODEL_FEATURES)
+    top = np.argsort(-best.p_test, kind="stable")[:3]
     examples = te.iloc[top][["return_id", "refund_amount", "is_fraud", "fraud_pattern"]].copy()
-    examples["fraud_probability"] = cal_te[top]
-    examples["reasons"] = reason_codes(te.iloc[top], contrib[top], MODEL_FEATURES)
+    examples["fraud_probability"] = best.p_test[top]
+    examples["reasons"] = reason_codes(
+        te.iloc[top], best.estimator.contributions(te.iloc[top]), MODEL_FEATURES
+    )
 
+    assert best.calibrator is not None  # noqa: S101
     model = ReturnRiskModel(
-        booster=tuned,
-        calibrator=calibrator,
+        estimator=best.estimator,
+        calibrator=best.calibrator,
         features=list(MODEL_FEATURES),
-        threshold=threshold,
+        threshold=best.threshold,
         cost=cfg.cost,
         metadata={
+            "model_family": best.name,
             "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "train_rows": len(tr),
             "split": asdict(cfg.split),
-            "params": best_params,
-            "test_pr_auc": float(ranking["test_pr_auc"].iloc[-1]),
+            "params": best.params,
+            "tuning_pr_auc": best.tuning_score,
+            "test_pr_auc": float(rows[best.name]["test_pr_auc"]),
         },
     )
     return TrainResult(
-        model,
-        split,
-        ranking,
-        calibration,
-        costs,
-        pattern_recall,
-        importance,
-        examples,
-        best_params,
+        model=model,
+        winner=best.name,
+        split=split,
+        ranking=ranking,
+        calibration=calibration,
+        costs=costs,
+        pattern_recall=pattern_recall,
+        importance=importance,
+        examples=examples,
+        params={s.name: s.params for s in candidates},
     )
 
 
@@ -416,11 +433,12 @@ def _fmt(v: float, kind: str) -> str:
 def report(res: TrainResult, cfg: TrainConfig) -> str:
     s = res.split
     m = res.model
+    w = res.winner
     lines = [
         "# Phase 2 model results",
         "",
         "Generated by `uv run python -m returnguard_ml.model.train` on the seeded simulated",
-        f"data. Train: returns before {cfg.split.valid_start}. Valid (tuning, calibration,",
+        f"data. Train: returns before {cfg.split.valid_start}. Valid (calibration and",
         f"threshold): {cfg.split.valid_start} to {cfg.split.test_start}. Test (scored once):",
         f"from {cfg.split.test_start}, the same months as `rule_baseline.md`.",
         "",
@@ -434,56 +452,41 @@ def report(res: TrainResult, cfg: TrainConfig) -> str:
         f"{s.dropped_unlabelled:,} returns were dropped from train/valid because their",
         "inspection (and so their label) finished after the split date.",
         "",
-        "## Ranking quality on the test months",
+        f"## Winner: {w}",
         "",
-        "| Model | PR-AUC (95% CI) | ROC-AUC | Recall at 80% precision |"
-        " Precision in top 5% | Valid PR-AUC |",
+        f"Four candidates (Random Forest, LightGBM, XGBoost, CatBoost) each got {cfg.n_trials}",
+        "Optuna trials on the same expanding time folds (train before Dec 2017 / validate",
+        "Dec to Feb, and train before Mar 2018 / validate Mar to May). The winner is the one",
+        "with the best mean PR-AUC on those folds (the tuning score). The test months play",
+        "no part in the choice, so the test numbers below stay an honest estimate.",
+        "",
+        "## Ranking quality",
+        "",
+        "| Model | Tuning score | Test PR-AUC (95% CI) | Test ROC-AUC |"
+        " Recall at 80% precision | Precision in top 5% |",
         "|---|---|---|---|---|---|",
     ]
     for name, r in res.ranking.iterrows():
+        label = f"**{name}** (winner)" if name == w else str(name)
         lines.append(
-            f"| {name} | {_fmt(r['test_pr_auc'], 'num')} ({_fmt(r['test_pr_auc_low'], 'num')}"
-            f" to {_fmt(r['test_pr_auc_high'], 'num')}) | {_fmt(r['test_roc_auc'], 'num')} | "
-            f"{_fmt(r['test_recall_at_80_precision'], 'pct')} | "
-            f"{_fmt(r['test_precision_top_5pct'], 'pct')} | {_fmt(r['valid_pr_auc'], 'num')} |"
+            f"| {label} | {_fmt(r['tuning_score'], 'num')} | {_fmt(r['test_pr_auc'], 'num')} "
+            f"({_fmt(r['test_pr_auc_low'], 'num')} to {_fmt(r['test_pr_auc_high'], 'num')}) | "
+            f"{_fmt(r['test_roc_auc'], 'num')} | {_fmt(r['test_recall_at_80_precision'], 'pct')}"
+            f" | {_fmt(r['test_precision_top_5pct'], 'pct')} |"
         )
     lines += [
         "",
-        "A random model scores PR-AUC equal to the fraud rate (about 0.11).",
-        "Calibration does not change the ranking, only what the probabilities mean.",
-        "The interval comes from 300 bootstrap resamples of the test returns.",
-        "",
-        "## Drift check: why two features are left out of the model",
-        "",
-        "| Feature | Train median | Test median |",
-        "|---|---|---|",
-        *(
-            f"| `{c}` | {s.train[c].median():,.1f} | {s.test[c].median():,.1f} |"
-            for c in (*DRIFTING_FEATURES, *STABLE_FEATURES)
-        ),
-        "",
-        "The first two only grow with calendar time, so a threshold learned on training",
-        "months means something different in the test months. The model uses the two",
-        "stable rows instead; see `DRIFTING_FEATURES` in `model/dataset.py`.",
-        "",
-        "## Calibration on the test months",
-        "",
-        "| | Brier score | Expected calibration error | Mean predicted | Actual fraud rate |",
-        "|---|---|---|---|---|",
-    ]
-    for name, r in res.calibration.iterrows():
-        lines.append(
-            f"| {name} | {_fmt(r['brier'], 'num')} | {_fmt(r['ece'], 'num')} | "
-            f"{_fmt(r['mean_predicted'], 'pct')} | {_fmt(r['actual_rate'], 'pct')} |"
-        )
-    c = m.cost
-    lines += [
+        "A random model scores PR-AUC equal to the fraud rate (about 0.11). The rule",
+        "baseline and logistic regression are reference points, not candidates. The",
+        "interval comes from 300 bootstrap resamples of the test returns: where two",
+        "intervals overlap a lot, the gap between those models may be luck.",
         "",
         "## Money on the test months (R$)",
         "",
-        f"Assumed costs: a missed fraud loses its refund, every hold costs R$ {c.review_cost:.0f}"
-        f" of analyst time, and holding an honest return costs another "
-        f"R$ {c.honest_friction_cost:.0f} in customer goodwill.",
+        "Assumed costs: a missed fraud loses its refund, every hold costs "
+        f"R$ {m.cost.review_cost:.0f} of analyst time, and holding an honest return costs another "
+        f"R$ {m.cost.honest_friction_cost:.0f} in customer goodwill. Each model's threshold was"
+        " chosen on the valid months, then applied unchanged.",
         "",
         "| Policy | Held | Precision | Recall | Fraud refunds lost | Review + friction |"
         " Total cost | Saving vs no screening |",
@@ -499,9 +502,34 @@ def report(res: TrainResult, cfg: TrainConfig) -> str:
         )
     lines += [
         "",
+        "## Drift check: why two features are left out of the model",
+        "",
+        "| Feature | Train median | Test median |",
+        "|---|---|---|",
+        *(
+            f"| `{c}` | {s.train[c].median():,.1f} | {s.test[c].median():,.1f} |"
+            for c in (*DRIFTING_FEATURES, *STABLE_FEATURES)
+        ),
+        "",
+        "The first two only grow with calendar time, so a threshold learned on training",
+        "months means something different in the test months. The models use the two",
+        "stable rows instead; see `DRIFTING_FEATURES` in `model/dataset.py`.",
+        "",
+        f"## Calibration of the winner ({w}) on the test months",
+        "",
+        "| | Brier score | Expected calibration error | Mean predicted | Actual fraud rate |",
+        "|---|---|---|---|---|",
+    ]
+    for name, r in res.calibration.iterrows():
+        lines.append(
+            f"| {name} | {_fmt(r['brier'], 'num')} | {_fmt(r['ece'], 'num')} | "
+            f"{_fmt(r['mean_predicted'], 'pct')} | {_fmt(r['actual_rate'], 'pct')} |"
+        )
+    lines += [
+        "",
         "## Share of each fraud pattern caught (test months)",
         "",
-        "| Pattern | Fraud returns | Rules: High band | Model at chosen threshold |",
+        f"| Pattern | Fraud returns | Rules: High band | {w} at its threshold |",
         "|---|---|---|---|",
     ]
     for name, r in res.pattern_recall.iterrows():
@@ -511,33 +539,31 @@ def report(res: TrainResult, cfg: TrainConfig) -> str:
         )
     lines += [
         "",
-        "## What drives the model (mean absolute SHAP value, test months)",
+        "## What drives the winner (mean absolute SHAP value, test months)",
         "",
-        "| Rank | Feature | Mean abs SHAP (log-odds) |",
+        "| Rank | Feature | Mean abs SHAP |",
         "|---|---|---|",
     ]
     for i, r in res.importance.head(12).iterrows():
         lines.append(f"| {int(str(i)) + 1} | `{r['feature']}` | {r['mean_abs_shap']:.3f} |")
-    lines += [
-        "",
-        "## Reason codes for the three riskiest test returns",
-        "",
-    ]
+    lines += ["", "## Reason codes for the three riskiest test returns", ""]
     for _, r in res.examples.iterrows():
         truth = f"fraud ({r['fraud_pattern']})" if r["is_fraud"] else "labelled honest"
         lines.append(
             f"- **{r['return_id']}**, refund R$ {r['refund_amount']:,.2f}, "
             f"p = {r['fraud_probability']:.2f}, actually {truth}: " + "; ".join(r["reasons"])
         )
-    lines += [
-        "",
-        "## Tuned LightGBM settings",
-        "",
-        "```",
-        *(f"{k} = {v}" for k, v in sorted(res.best_params.items())),
-        "```",
-    ]
-    return "\n".join(lines) + "\n"
+    lines += ["", "## Tuned settings per candidate", ""]
+    for name, params in res.params.items():
+        lines += [
+            f"**{name}**",
+            "",
+            "```",
+            *(f"{k} = {v}" for k, v in sorted(params.items())),
+            "```",
+            "",
+        ]
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def main() -> None:
@@ -545,7 +571,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, default=PROCESSED_DIR)
     parser.add_argument("--trials", type=int, default=TrainConfig.n_trials)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "model_comparison.md")
-    parser.add_argument("--model", type=Path, default=MODELS_DIR / "returnguard_lgbm.joblib")
+    parser.add_argument("--model", type=Path, default=MODELS_DIR / "returnguard_model.joblib")
     parser.add_argument("--no-mlflow", action="store_true", help="skip experiment tracking")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -568,12 +594,12 @@ def main() -> None:
         args.out.write_text(text, encoding="utf-8")
         res.model.save(args.model)
         tracker.log(
-            params={"threshold": res.model.threshold},
-            metrics={str(k): float(v) for k, v in res.ranking.iloc[-1].items()},
+            params={"winner": res.winner, "threshold": res.model.threshold},
+            metrics={str(k): float(v) for k, v in res.ranking.T[res.winner].items()},
             artifacts=[args.out, args.model],
         )
     print(text)
-    print(f"Model saved to {args.model}")
+    print(f"Winner: {res.winner}. Model saved to {args.model}")
 
 
 if __name__ == "__main__":

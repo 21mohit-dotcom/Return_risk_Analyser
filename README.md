@@ -30,7 +30,7 @@ trade fraud caught against customer friction.
 
 ## Tech stack
 
-FastAPI · PostgreSQL · SQLAlchemy 2 · Alembic · Redis · LightGBM · SHAP · MLflow ·
+FastAPI · PostgreSQL · SQLAlchemy 2 · Alembic · Redis · CatBoost · LightGBM · XGBoost · SHAP · MLflow ·
 React + TypeScript · Docker Compose · GitHub Actions · Render · Vercel
 
 ## Run it locally
@@ -93,17 +93,22 @@ fraud refund value in the High band. Full table:
 
 ## Phase 2 results: the model
 
-A calibrated LightGBM model, trained only on data from before each return and
-tested once on the same last three months. Full report:
+Four well-known model families raced on the same features, time folds and
+Optuna budget (40 trials each). The winner was picked on validation months only,
+then everything was tested once on the same last three months. Full report:
 [`docs/results/model_comparison.md`](docs/results/model_comparison.md).
 
-| Test months | Rule baseline | LightGBM (tuned + calibrated) |
-|---|---|---|
-| PR-AUC | 0.36 | 0.70 |
-| Fraud caught at the chosen threshold | 35% (Medium + High) | 83% |
-| Share of held returns that are fraud | 37% | 53% |
-| Total cost (lost refunds + review + friction) | R$ 25,135 | R$ 11,126 |
+| Model | Tuning score | Test PR-AUC | Fraud caught at its threshold | Total cost (R$) |
+|---|---|---|---|---|
+| Rule baseline (Medium + High) | n/a | 0.36 | 35% | 25,135 |
+| Logistic regression | n/a | 0.62 | 75% | 14,141 |
+| Random Forest | 0.703 | 0.68 | 79% | 12,454 |
+| LightGBM | 0.713 | 0.70 | 83% | 11,126 |
+| XGBoost | 0.716 | 0.70 | 83% | 10,775 |
+| **CatBoost (winner, saved)** | **0.721** | **0.70** | 82% | 11,568 |
 
-Every held return comes with its top three reasons (SHAP), for example: "first
-order came 9 days after signing up; returned 1 day after delivery; reason text
-is vague".
+The three boosting models are statistically tied on the test months (their
+confidence intervals overlap almost completely); CatBoost won on the tuning
+score, which is the only fair way to choose. Every held return comes with its
+top three reasons (SHAP), for example: "first order came 9 days after signing
+up; returned 1 day after delivery; reason text is vague".
