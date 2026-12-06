@@ -13,6 +13,10 @@ dependencies = [
     "pandas>=2.2",
     "scikit-learn>=1.5",
     "faker>=30.0",
+    "lightgbm>=4.7.0",
+    "optuna>=5.1.0",
+    "mlflow>=3.18.0",
+    "joblib>=1.6.0",
 ]
 
 [dependency-groups]
@@ -49,7 +53,7 @@ python_version = "3.12"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "faker.*"]
+module = ["sklearn.*", "faker.*", "joblib.*", "mlflow.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

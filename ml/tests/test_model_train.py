@@ -1,0 +1,100 @@
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from returnguard_ml.data.simulate import SimConfig, load_olist, simulate
+from returnguard_ml.model.dataset import build_model_frame
+from returnguard_ml.model.predict import PlattCalibrator, ReturnRiskModel
+from returnguard_ml.model.train import Tracker, TrainConfig, TrainResult, report, train
+from tests.conftest import write_fake_olist
+
+# More abusers than the real config, so even this small fake dataset has fraud
+# in every time window.
+CFG = SimConfig(
+    seed=5,
+    n_customers=300,
+    persona_shares={"honest": 0.7, "serial_returner": 0.1, "wardrobing": 0.08,
+                    "item_swap": 0.06, "refund_not_returned": 0.06},
+)  # fmt: skip
+TRAIN_CFG = TrainConfig(n_trials=2)
+
+
+@pytest.fixture(scope="module")
+def frame(tmp_path_factory: pytest.TempPathFactory) -> pd.DataFrame:
+    raw = write_fake_olist(tmp_path_factory.mktemp("olist_big"), n_orders=3000, seed=1)
+    return build_model_frame(simulate(load_olist(raw, CFG), CFG).tables())
+
+
+@pytest.fixture(scope="module")
+def result(frame: pd.DataFrame) -> TrainResult:
+    return train(frame, TRAIN_CFG)
+
+
+def test_every_model_is_compared(result: TrainResult) -> None:
+    assert list(result.ranking.index) == [
+        "Rule baseline",
+        "Logistic regression",
+        "LightGBM (default)",
+        "LightGBM (tuned)",
+        "LightGBM (tuned + calibrated)",
+    ]
+    assert result.ranking["test_pr_auc"].between(0, 1).all()
+
+
+def test_policies_are_costed(result: TrainResult) -> None:
+    costs = result.costs
+    assert costs["saving_vs_no_screening"].iloc[0] == 0
+    assert (costs["total_cost"] >= 0).all()
+    assert 0 <= result.model.threshold <= 1.01
+
+
+def test_report_has_every_section(result: TrainResult) -> None:
+    text = report(result, TRAIN_CFG)
+    for heading in ("Ranking quality", "Drift check", "Calibration", "Money", "SHAP",
+                    "Reason codes", "Tuned LightGBM"):  # fmt: skip
+        assert heading in text
+
+
+def test_model_round_trip_and_decide(
+    result: TrainResult, frame: pd.DataFrame, tmp_path: Path
+) -> None:
+    path = tmp_path / "model.joblib"
+    result.model.save(path)
+    loaded = ReturnRiskModel.load(path)
+    sample = frame.tail(5)
+    np.testing.assert_allclose(loaded.predict_proba(sample), result.model.predict_proba(sample))
+    out = loaded.decide(sample)
+    assert list(out.columns) == ["fraud_probability", "hold", "hold_expected_value", "reasons"]
+    assert out["fraud_probability"].between(0, 1).all()
+    assert all(isinstance(r, list) and len(r) <= 3 for r in out["reasons"])
+
+
+def test_load_rejects_other_objects(tmp_path: Path) -> None:
+    import joblib
+
+    path = tmp_path / "other.joblib"
+    joblib.dump({"not": "a model"}, path)
+    with pytest.raises(TypeError):
+        ReturnRiskModel.load(path)
+
+
+def test_platt_calibration_is_monotonic() -> None:
+    rng = np.random.default_rng(0)
+    raw = rng.random(500)
+    y = (rng.random(500) < raw**2).astype(int)
+    cal = PlattCalibrator().fit(raw, y)
+    out = cal.predict(np.linspace(0.01, 0.99, 20))
+    assert np.all(np.diff(out) > 0)
+
+
+def test_mlflow_tracking_logs_runs(frame: pd.DataFrame, tmp_path: Path) -> None:
+    tracker = Tracker(tmp_path / "mlruns")
+    with tracker.run("smoke"):
+        tracker.log(params={"a": 1}, metrics={"m": 0.5, "bad": float("nan")})
+    import mlflow
+
+    runs = mlflow.search_runs(experiment_names=["returnguard-phase2"])
+    assert len(runs) == 1
+    assert runs["metrics.m"].iloc[0] == 0.5

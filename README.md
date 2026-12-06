@@ -4,7 +4,7 @@
 return request from 0 to 100 for abuse risk, explains *why* with the top reasons,
 and gives fraud analysts a ranked review queue.
 
-> Status: **Phase 1 (data and rule baseline)**. Live demo, model results and architecture diagram arrive in later phases.
+> Status: **Phase 2 (fraud model)**. Live demo and architecture diagram arrive in later phases.
 
 ## The problem
 
@@ -90,3 +90,20 @@ The rule scorer is the baseline the Phase 2 model must beat. On the last three
 months of returns (test period), it reaches PR-AUC 0.36 and holds about 10% of
 fraud refund value in the High band. Full table:
 [`docs/results/rule_baseline.md`](docs/results/rule_baseline.md).
+
+## Phase 2 results: the model
+
+A calibrated LightGBM model, trained only on data from before each return and
+tested once on the same last three months. Full report:
+[`docs/results/model_comparison.md`](docs/results/model_comparison.md).
+
+| Test months | Rule baseline | LightGBM (tuned + calibrated) |
+|---|---|---|
+| PR-AUC | 0.36 | 0.70 |
+| Fraud caught at the chosen threshold | 35% (Medium + High) | 83% |
+| Share of held returns that are fraud | 37% | 53% |
+| Total cost (lost refunds + review + friction) | R$ 25,135 | R$ 11,126 |
+
+Every held return comes with its top three reasons (SHAP), for example: "first
+order came 9 days after signing up; returned 1 day after delivery; reason text
+is vague".
