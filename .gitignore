@@ -19,8 +19,8 @@ node_modules/
 dist/
 
 # ML artifacts (Phase 2): models and MLflow runs are rebuilt, not committed
-mlruns/
-models/
+/mlruns/
+/models/
 *.joblib
 data/raw/
 data/processed/
