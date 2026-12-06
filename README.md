@@ -47,10 +47,21 @@ Then open:
 - http://localhost:8000/api/v1/health (liveness)
 - http://localhost:8000/api/v1/health/ready (checks Postgres and Redis, and says whether the model or the rule fallback is scoring)
 
-To fill the database and try real scoring (needs the Phase 1 data and Phase 2 model,
-see [`ml/README.md`](ml/README.md)): run `make demo`, then in `/docs` click
-**Authorize** and log in as `analyst@returnguard.dev` / `analyst-demo-pass`
-(admin: `admin@returnguard.dev` / `admin-demo-pass`; local demo only).
+### Fill it with data and a trained model (one command, works on Windows)
+
+With the stack running, in a second terminal (PowerShell is fine, no `make` needed):
+
+```bash
+docker compose --profile setup run --rm setup   # download data, train model, fill DB (about 10 min the first time)
+docker compose restart api                      # the API loads the new model at startup
+```
+
+Then open http://localhost:8000/docs, click **Authorize** and log in as
+`analyst@returnguard.dev` / `analyst-demo-pass` (admin: `admin@returnguard.dev` /
+`admin-demo-pass`; local demo only). Running setup again skips finished steps;
+add `-e RETRAIN=1` to train again, and `-e TRIALS=40` to reproduce
+`docs/results/model_comparison.md` exactly (slower). If you have `uv` and `make`,
+`make data train demo` does the same without Docker.
 
 For backend development without Docker, see [backend/README.md](backend/README.md).
 

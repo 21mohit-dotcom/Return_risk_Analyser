@@ -68,5 +68,27 @@ services:
       redis:
         condition: service_healthy
 
+  # One-shot setup (not started by `docker compose up`). Run it with:
+  #   docker compose --profile setup run --rm setup
+  # Downloads the data, trains the model into ./models, fills the database and
+  # creates the demo logins. Safe to run again: finished steps are skipped.
+  setup:
+    profiles: ["setup"]
+    build:
+      context: .
+      dockerfile: docker/setup.Dockerfile
+    environment:
+      <<: *backend-env
+      TRIALS: ${TRIALS:-10} # Optuna trials per model; 40 reproduces docs/results exactly
+      RETRAIN: ${RETRAIN:-0}
+    volumes:
+      - ./data:/repo/data
+      - ./models:/repo/models
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   pgdata:

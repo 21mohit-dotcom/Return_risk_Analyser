@@ -1,0 +1,16 @@
+# Docker reads this file because it sits next to docker/setup.Dockerfile.
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.coverage
+**/.env
+.git/
+data/
+models/
+mlruns/
+frontend/
+docs/
+ml/notebooks/
