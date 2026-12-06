@@ -1,0 +1,66 @@
+# One command to run the whole stack locally:   docker compose up --build
+#
+# Services start in dependency order:
+#   db + redis  ->  (healthy)  ->  migrate (runs once, exits)  ->  api
+# The frontend service is added in Phase 4.
+
+name: returnguard
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: returnguard
+      POSTGRES_PASSWORD: returnguard # local-only password; production uses Neon
+      POSTGRES_DB: returnguard
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data # data survives `docker compose down`
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U returnguard -d returnguard"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Applies database migrations, then exits. The API only starts if this succeeds.
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &backend-env
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql+psycopg://returnguard:returnguard@db:5432/returnguard
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    environment:
+      <<: *backend-env
+      # Windows/Mac Docker can miss file-change events on mounted folders; polling fixes --reload.
+      WATCHFILES_FORCE_POLLING: "true"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app # live-reload: edit code on your laptop, API restarts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
