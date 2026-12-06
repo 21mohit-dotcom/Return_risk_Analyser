@@ -90,6 +90,28 @@ jobs:
       - name: pytest with coverage
         run: uv run pytest --cov --cov-report=term-missing --cov-fail-under=80
 
+  ml:
+    name: Lint, type-check and test (ml)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major tag, so pin the full version
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github .
+      - name: Ruff format check
+        run: uv run ruff format --check .
+      - name: mypy
+        run: uv run mypy src tests
+      - name: pytest with coverage
+        # Uses a tiny fake Olist dataset, so no download is needed in CI.
+        run: uv run pytest --cov --cov-report=term-missing --cov-fail-under=80
+
   docker:
     name: Docker image builds
     runs-on: ubuntu-latest

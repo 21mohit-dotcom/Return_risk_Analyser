@@ -4,7 +4,7 @@
 return request from 0 to 100 for abuse risk, explains *why* with the top reasons,
 and gives fraud analysts a ranked review queue.
 
-> Status: **Phase 0 (foundations)**, live demo, results and architecture diagram arrive in later phases.
+> Status: **Phase 1 (data and rule baseline)**. Live demo, model results and architecture diagram arrive in later phases.
 
 ## The problem
 
@@ -23,8 +23,8 @@ trade fraud caught against customer friction.
 
 | Area | Metric |
 |---|---|
-| ML | PR-AUC, recall at 80% precision, precision in the top 5% of scores (never accuracy: with ~5% fraud, "never fraud" is 95% accurate) |
-| Business | Simulated ₹ refund loss prevented per 10,000 returns vs. the rule-based baseline; false-positive rate on honest customers |
+| ML | PR-AUC, recall at 80% precision, precision in the top 5% of scores (never accuracy: with ~11% fraud, "never fraud" is 89% accurate) |
+| Business | Simulated R$ refund loss prevented per 10,000 returns vs. the rule-based baseline; false-positive rate on honest customers |
 | System | p95 scoring latency < 100 ms, requests/second under load, test coverage > 80% |
 | Analyst | Share of high-risk cases confirmed as fraud after review |
 
@@ -54,8 +54,8 @@ For backend development without Docker, see [backend/README.md](backend/README.m
 ```
 backend/    FastAPI service, SQLAlchemy models, Alembic migrations, tests
 frontend/   React + TypeScript analyst dashboard (Phase 4)
-ml/         Features, training, evaluation, SHAP (Phase 2)
-data/       Synthetic data generator (Phase 1)
+ml/         Data download and simulator, features, rule baseline, models
+data/       Downloaded and generated data (not committed)
 docs/       Design notes and learning guides
 .github/    CI workflows
 ```
@@ -75,6 +75,18 @@ docs/       Design notes and learning guides
 
 ## Data disclaimer
 
-No public dataset has labelled return fraud, so ReturnGuard uses a seeded,
-synthetic dataset with planted fraud patterns. This is stated openly, and the
-simulator design is documented in `data/`.
+ReturnGuard is built on the real [Olist Brazilian e-commerce dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+(about 99,000 orders, 2017 to 2018): its orders, products, prices, sellers,
+delivery dates and reviews are real. Olist has almost no repeat customers and no
+returns, and no public dataset has labelled return fraud, so the customer base,
+returns and fraud patterns (wardrobing, item swap, refund-not-returned) are
+**simulated on top**, seeded and grounded in each order's real review and
+delivery. Simulated labels live in clearly marked `sim_*` tables. Details:
+[`ml/README.md`](ml/README.md).
+
+## Phase 1 results: rule baseline
+
+The rule scorer is the baseline the Phase 2 model must beat. On the last three
+months of returns (test period), it reaches PR-AUC 0.36 and holds about 10% of
+fraud refund value in the High band. Full table:
+[`docs/results/rule_baseline.md`](docs/results/rule_baseline.md).

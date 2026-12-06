@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. On Windows, run these from Git Bash or WSL,
 # or copy the command after the colon into PowerShell.
-.PHONY: up down logs migrate test lint fmt
+.PHONY: up down logs migrate test lint fmt data seed test-ml
 
 up:        ## Start the whole stack (db, redis, migrations, api)
 	docker compose up --build -d
@@ -22,3 +22,14 @@ lint:      ## Lint, format check and type check
 
 fmt:       ## Auto-fix lint issues and format code
 	cd backend && uv run ruff check --fix . && uv run ruff format .
+
+data:      ## Phase 1: download Olist, simulate returns, score the rule baseline
+	cd ml && uv run python -m returnguard_ml.data.download \
+		&& uv run python -m returnguard_ml.data.simulate \
+		&& uv run python -m returnguard_ml.evaluate_rules
+
+seed:      ## Load data/processed into Postgres (needs `make up` or `docker compose up db`)
+	cd backend && uv run alembic upgrade head && uv run python -m app.db.seed
+
+test-ml:   ## Lint, type check and test the ml/ project
+	cd ml && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests && uv run pytest --cov
