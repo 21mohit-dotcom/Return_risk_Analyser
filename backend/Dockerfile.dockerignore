@@ -1,0 +1,21 @@
+# Docker reads this file because it sits next to backend/Dockerfile. The build
+# context is the repository root (the API needs ml/ too), so paths are from there.
+# Only backend/ and ml/ are needed; everything big or secret stays out.
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
+**/.env
+.git/
+data/
+models/
+mlruns/
+frontend/
+docs/
+backend/tests/
+ml/tests/
+ml/notebooks/

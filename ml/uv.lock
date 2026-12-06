@@ -1827,12 +1827,10 @@ dependencies = [
     { name = "faker" },
     { name = "joblib" },
     { name = "lightgbm" },
-    { name = "mlflow" },
     { name = "numpy" },
     { name = "optuna" },
     { name = "pandas" },
     { name = "scikit-learn" },
-    { name = "shap" },
     { name = "xgboost-cpu" },
 ]
 
@@ -1848,6 +1846,10 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+train = [
+    { name = "mlflow" },
+    { name = "shap" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1855,12 +1857,10 @@ requires-dist = [
     { name = "faker", specifier = ">=30.0" },
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "lightgbm", specifier = ">=4.7.0" },
-    { name = "mlflow", specifier = ">=3.18.0" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "optuna", specifier = ">=5.1.0" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "scikit-learn", specifier = ">=1.5" },
-    { name = "shap", specifier = ">=0.54.1" },
     { name = "xgboost-cpu", specifier = ">=3.4.1" },
 ]
 
@@ -1875,6 +1875,10 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.17" },
+]
+train = [
+    { name = "mlflow", specifier = ">=3.18.0" },
+    { name = "shap", specifier = ">=0.54.1" },
 ]
 
 [[package]]

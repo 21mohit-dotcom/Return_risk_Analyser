@@ -1,0 +1,63 @@
+"""Real-time scoring of a new return request."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Response
+
+from app.api.deps import Cache, DbSession, Scorer, scoring_caller
+from app.db.session import engine
+from app.schemas.score import ScoreRequest, ScoreResponse
+from app.services.customer_features import refresh_customer_features
+from app.services.scoring import score_return
+
+router = APIRouter(prefix="/score", tags=["scoring"])
+
+
+def _refresh_customer(customer_id: int) -> None:
+    with engine.begin() as conn:
+        refresh_customer_features(conn, customer_id)
+
+
+@router.post(
+    "/return",
+    responses={
+        404: {"description": "Order item not found"},
+        409: {"description": "Item already returned"},
+        422: {"description": "Request is invalid (wrong customer, not delivered, ...)"},
+    },
+)
+def score_return_endpoint(
+    body: ScoreRequest,
+    response: Response,
+    background: BackgroundTasks,
+    db: DbSession,
+    scorer: Scorer,
+    cache: Cache,
+    caller: Annotated[str, Depends(scoring_caller)],
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            max_length=64,
+            description="Any unique string. Sending the same key again returns the first "
+            "answer instead of scoring (and saving) the return twice.",
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool, Query(description="Score without saving anything (for what-if tests)")
+    ] = False,
+) -> ScoreResponse:
+    """Score a return the moment a customer asks for it.
+
+    Returns a 0 to 100 risk score, a band, the action to take, and the top reasons.
+    High-risk returns are put on hold and appear in the analyst review queue.
+    """
+    outcome = score_return(
+        db, scorer, cache, body, idempotency_key=idempotency_key, dry_run=dry_run
+    )
+    if outcome.replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    elif not dry_run:
+        # After the response is sent: update this customer's row in the customer list.
+        background.add_task(_refresh_customer, body.customer_id)
+    response.headers["X-Scored-By"] = outcome.response.scorer
+    return outcome.response

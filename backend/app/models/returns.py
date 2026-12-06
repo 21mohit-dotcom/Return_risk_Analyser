@@ -32,8 +32,13 @@ class Return(Base):
     reason_text: Mapped[str] = mapped_column(Text)
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     # ok, damaged, used, mismatch or not_received. Known only once inspected_at has passed.
-    inspection_result: Mapped[str] = mapped_column(String(16))
-    inspected_at: Mapped[datetime] = mapped_column(DateTime)
+    # Empty for a return the API has just received: the item is not back yet.
+    inspection_result: Mapped[str | None] = mapped_column(String(16))
+    inspected_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Where the return is in its life: closed (historical, fully processed), approved
+    # (refunded at once), awaiting_inspection, on_hold (in the review queue), or
+    # rejected (an analyst confirmed fraud). See app/services/scoring.py.
+    status: Mapped[str] = mapped_column(String(24), server_default="closed")
 
 
 class SimReturnLabel(Base):

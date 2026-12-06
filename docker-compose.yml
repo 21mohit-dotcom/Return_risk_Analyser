@@ -35,18 +35,22 @@ services:
 
   # Applies database migrations, then exits. The API only starts if this succeeds.
   migrate:
-    build: ./backend
+    # Built from the repo root: the API installs the ml/ package too.
+    build: &api-build
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["alembic", "upgrade", "head"]
     environment: &backend-env
       ENVIRONMENT: local
       DATABASE_URL: postgresql+psycopg://returnguard:returnguard@db:5432/returnguard
       REDIS_URL: redis://redis:6379/0
+      SERVICE_API_KEYS: '["local-checkout-key"]'
     depends_on:
       db:
         condition: service_healthy
 
   api:
-    build: ./backend
+    build: *api-build
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     environment:
       <<: *backend-env
@@ -55,7 +59,9 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./backend/app:/app/app # live-reload: edit code on your laptop, API restarts
+      - ./backend/app:/app/backend/app # live-reload: edit code on your laptop, API restarts
+      # The model `make train` saved. If the folder is empty the API scores with rules.
+      - ./models:/app/models:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

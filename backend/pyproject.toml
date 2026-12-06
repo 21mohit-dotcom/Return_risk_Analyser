@@ -17,7 +17,16 @@ dependencies = [
     "alembic>=1.14",
     "psycopg[binary]>=3.2",
     "redis>=5.2",
+    # Phase 3: the ML package (features, model class, rule scorer) is reused as a
+    # library, so the API computes features with exactly the training code.
+    "returnguard-ml",
+    "pyjwt>=2.10",
+    "pwdlib[argon2]>=0.2",
+    "python-multipart>=0.0.20",
 ]
+
+[tool.uv.sources]
+returnguard-ml = { path = "../ml", editable = true }
 
 [dependency-groups]
 # Dev-only tools: installed locally and in CI, never in the production image.
@@ -28,6 +37,8 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4.0",
     "httpx2>=2.18.0",
+    "pandas-stubs>=2.2",
+    "fakeredis>=2.26",
 ]
 
 # ---------- Ruff: linter + formatter (replaces flake8, isort, black) ----------
@@ -55,6 +66,10 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/"]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "joblib.*", "catboost.*", "lightgbm.*", "xgboost.*", "optuna.*", "faker.*", "shap.*"]
+ignore_missing_imports = true
 
 # ---------- pytest ----------
 [tool.pytest.ini_options]
