@@ -13,13 +13,14 @@ from alembic import command
 from alembic.config import Config
 
 from app.db.base import Base
-from app.models import Customer
+from app.models import Customer, Return, SimReturnLabel
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 def test_models_are_registered_on_metadata() -> None:
-    assert Customer.__tablename__ in Base.metadata.tables
+    for model in (Customer, Return, SimReturnLabel):
+        assert model.__tablename__ in Base.metadata.tables
 
 
 @pytest.mark.integration

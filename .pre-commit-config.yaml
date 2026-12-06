@@ -23,9 +23,9 @@ repos:
     hooks:
       - id: ruff-check
         args: ["--fix"]
-        files: ^backend/
+        files: ^(backend|ml)/
       - id: ruff-format
-        files: ^backend/
+        files: ^(backend|ml)/
 
   # Keeps commit history attributed to the human author only.
   - repo: local

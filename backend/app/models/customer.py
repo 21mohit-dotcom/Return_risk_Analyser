@@ -1,8 +1,5 @@
-"""The first table: customers.
-
-Phase 0 only needs one real table to prove the migration pipeline works end to
-end. Orders, returns, risk_scores and the rest arrive in Phase 1 and Phase 3.
-"""
+"""Customers. In Phase 1 these are simulated: real Olist orders are re-assigned to
+them so each customer has a purchase history (see ml/README.md)."""
 
 from datetime import date
 
@@ -20,5 +17,6 @@ class Customer(TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     signup_date: Mapped[date] = mapped_column(Date)
     city: Mapped[str] = mapped_column(String(80))
-    # "prepaid" or "cod" (cash on delivery). COD customers return more often in India.
+    state: Mapped[str] = mapped_column(String(2))
+    # The payment type the customer uses most: credit_card, boleto, voucher or debit_card.
     payment_pref: Mapped[str] = mapped_column(String(20))

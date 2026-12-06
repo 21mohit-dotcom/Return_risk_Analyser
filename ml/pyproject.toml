@@ -1,0 +1,61 @@
+# The ML side of ReturnGuard: data download, the return simulator, features,
+# the rule-based baseline and (Phase 2) model training. Separate from backend/
+# so the API image never installs pandas/LightGBM it does not need.
+
+[project]
+name = "returnguard-ml"
+version = "0.1.0"
+description = "ReturnGuard data simulator, features, rule baseline and models"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.1",
+    "pandas>=2.2",
+    "scikit-learn>=1.5",
+    "faker>=30.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.17",
+    "mypy>=1.13",
+    "pandas-stubs>=2.2",
+    "matplotlib>=3.11.2",
+    "nbformat>=5.11.1",
+    "nbclient>=0.11.0",
+    "ipykernel>=7.4.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "N", "SIM", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# numpy's random Generator is for simulation, not security.
+"src/returnguard_ml/data/simulate.py" = ["S311"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "faker.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["returnguard_ml"]
+branch = true

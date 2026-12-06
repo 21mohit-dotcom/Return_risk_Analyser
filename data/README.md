@@ -1,6 +1,8 @@
-# Data (Phase 1)
+# Data
 
-`generate.py` will build a seeded synthetic dataset: 20,000 customers, about
-300,000 orders and their returns, with honest, serial-returner and abuser
-personas (wardrobing, item swap, refund-not-returned). Generated files go in
-`data/raw/` and are not committed.
+Nothing in this folder is committed; it is rebuilt with the commands in
+[`ml/README.md`](../ml/README.md).
+
+- `raw/olist/` the original Olist CSVs, never edited.
+- `processed/` the ReturnGuard dataset: real Olist orders owned by simulated
+  customers, plus simulated returns and fraud labels.
