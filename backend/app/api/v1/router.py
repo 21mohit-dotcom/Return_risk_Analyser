@@ -6,7 +6,18 @@ later without breaking existing clients such as the dashboard.
 
 from fastapi import APIRouter
 
-from app.api.v1.routes import health
+from app.api.v1.routes import (
+    analytics,
+    auth,
+    customers,
+    export,
+    health,
+    returns,
+    review,
+    rules,
+    score,
+)
 
 api_router = APIRouter()
-api_router.include_router(health.router)
+for module in (health, auth, score, customers, returns, review, analytics, rules, export):
+    api_router.include_router(module.router)

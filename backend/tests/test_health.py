@@ -28,7 +28,10 @@ def test_readiness_returns_503_when_redis_is_down(
     response = client.get("/api/v1/health/ready")
 
     assert response.status_code == 503
-    assert response.json() == {"status": "error", "database": "error", "redis": "error"}
+    body = response.json()
+    assert (body["status"], body["database"], body["redis"]) == ("error", "error", "error")
+    # Readiness also says which scorer is live (the rule fallback is still "ready").
+    assert body["scorer"] in {"model", "rules"}
 
 
 @pytest.mark.integration
@@ -36,4 +39,5 @@ def test_readiness_ok_with_real_services(client: TestClient) -> None:
     response = client.get("/api/v1/health/ready")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "database": "ok", "redis": "ok"}
+    body = response.json()
+    assert (body["status"], body["database"], body["redis"]) == ("ok", "ok", "ok")

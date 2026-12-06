@@ -188,6 +188,15 @@ def seed(data_dir: Path = DEFAULT_DATA_DIR, engine: Engine = default_engine) -> 
                 conn.execute(insert(table), batch)
                 total += len(batch)
             counts[table.name] = total
+        # We inserted our own ids, so Postgres's id counters (sequences) never moved.
+        # Move them past the largest id, or the next row the API inserts would reuse id 1.
+        for name in ("customers", "order_items", "returns"):
+            conn.execute(
+                text(
+                    f"SELECT setval(pg_get_serial_sequence('{name}', 'id'), "  # noqa: S608
+                    f"(SELECT coalesce(max(id), 0) + 1 FROM {name}), false)"
+                )
+            )
     return counts
 
 
@@ -197,6 +206,11 @@ def main() -> None:
     args = parser.parse_args()
     for name, n in seed(args.data).items():
         print(f"{name:<22} {n:>8,} rows")
+    # The dashboard's customer list reads this summary table (Phase 3).
+    from app.services.customer_features import refresh_customer_features
+
+    with default_engine.begin() as conn:
+        print(f"{'customer_features':<22} {refresh_customer_features(conn):>8,} rows")
 
 
 if __name__ == "__main__":

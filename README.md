@@ -4,7 +4,7 @@
 return request from 0 to 100 for abuse risk, explains *why* with the top reasons,
 and gives fraud analysts a ranked review queue.
 
-> Status: **Phase 2 (fraud model)**. Live demo and architecture diagram arrive in later phases.
+> Status: **Phase 3 (scoring API)**. Live demo and architecture diagram arrive in later phases.
 
 ## The problem
 
@@ -45,9 +45,47 @@ Then open:
 
 - http://localhost:8000/docs (interactive API docs)
 - http://localhost:8000/api/v1/health (liveness)
-- http://localhost:8000/api/v1/health/ready (checks Postgres and Redis)
+- http://localhost:8000/api/v1/health/ready (checks Postgres and Redis, and says whether the model or the rule fallback is scoring)
+
+To fill the database and try real scoring (needs the Phase 1 data and Phase 2 model,
+see [`ml/README.md`](ml/README.md)): run `make demo`, then in `/docs` click
+**Authorize** and log in as `analyst@returnguard.dev` / `analyst-demo-pass`
+(admin: `admin@returnguard.dev` / `admin-demo-pass`; local demo only).
 
 For backend development without Docker, see [backend/README.md](backend/README.md).
+
+## Phase 3: the scoring API
+
+`POST /api/v1/score/return` scores a return the moment a customer asks for it:
+
+```json
+{"customer_id": 9274, "order_id": "329dc72939ca5ca51023e9e8b2d4ca78", "reason": "changed_mind",
+ "reason_text": "dont want", "requested_at": "2018-08-30T10:00:00Z"}
+```
+
+```json
+{"return_id": 9535, "score": 78, "fraud_probability": 0.3887, "band": "high",
+ "action": "hold_for_review", "scorer": "model", "model_version": "catboost-2026-12-06-eb226c6a",
+ "reasons": ["returned 0 days after delivery", "reason text is vague",
+             "first order came 43 days after signing up"], "review_case_id": 377, "latency_ms": 74.1}
+```
+
+- **No training/serving skew:** the API builds features by calling the same
+  `build_model_frame` that built the training data, on one customer's history. A
+  test checks every feature matches training exactly.
+- **Never down because of the model:** if the model file is missing or crashes,
+  the rule baseline scores instead, and every response says which one did.
+- **Redis cache** of customer history (10 minutes, dropped when a new return arrives).
+- **Human in the loop:** high-risk returns open review cases; analyst verdicts
+  are exported as new training labels.
+- **JWT auth with roles** (analysts cannot edit rules), API keys for the checkout
+  service, `Idempotency-Key` so a retried request is never scored twice, JSON logs
+  with a request id.
+- **Latency:** p50 about 73 ms, p95 about 100 ms on one worker
+  ([`docs/results/api_latency.md`](docs/results/api_latency.md)).
+
+Endpoint list: [`backend/README.md`](backend/README.md). Full spec:
+[`docs/api/openapi.json`](docs/api/openapi.json).
 
 ## Repository layout
 

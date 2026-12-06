@@ -1,0 +1,44 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.schemas.common import Band
+
+Decision = Literal["fraud", "legit"]
+
+
+class ReviewCaseOut(BaseModel):
+    id: int
+    status: Literal["open", "decided"]
+    decision: Decision | None
+    notes: str | None
+    analyst_id: int | None
+    decided_at: datetime | None
+    created_at: datetime
+    return_id: int
+    customer_id: int
+    customer_name: str
+    score: int
+    band: Band
+    reasons: list[str]
+    refund_amount: float
+    category_group: str
+    reason: str
+    reason_text: str
+    requested_at: datetime
+
+
+class DecisionIn(BaseModel):
+    decision: Decision = Field(description="fraud: refuse the refund. legit: approve it.")
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class LabelRow(BaseModel):
+    """One analyst verdict, in the shape the retraining job (Phase 6) reads."""
+
+    return_id: int
+    is_fraud: bool
+    decided_at: datetime
+    model_version: str
+    score: int
