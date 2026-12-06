@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Secrets: never commit real environment files
+.env
+.env.*
+!.env.example
+
+# Node (Phase 4)
+node_modules/
+dist/
+
+# ML artifacts (Phase 2): models and MLflow runs are rebuilt, not committed
+mlruns/
+*.joblib
+data/raw/
+data/processed/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
