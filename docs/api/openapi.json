@@ -2937,6 +2937,38 @@
         ]
       }
     },
+    "/api/v1/model/report": {
+      "get": {
+        "description": "Every model's test results, PR curves, tuning history, threshold costs,\ncalibration, SHAP patterns, logistic weights and the class-weight and drift\nexperiments, exactly as the last training run measured them.",
+        "operationId": "get_model_report_api_v1_model_report_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Model Report Api V1 Model Report Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Training has not written a report"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Model Report",
+        "tags": [
+          "model"
+        ]
+      }
+    },
     "/api/v1/returns": {
       "get": {
         "operationId": "get_returns_api_v1_returns_get",

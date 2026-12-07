@@ -1,6 +1,7 @@
 // Chart styling in one place, taken from the design tokens (not Recharts' defaults).
 export const CHART = {
   accent: "#0f766e",
+  ink: "#1b1b19",
   accentSoft: "#9ccfc8",
   high: "#b42318",
   grey: "#c9c9c2",

@@ -48,7 +48,8 @@ installing a component library.
 src/
   api/          client.ts (fetch + token + errors), hooks.ts (one TanStack Query hook per endpoint), types.ts
   auth/         AuthContext.tsx (who is logged in)
-  components/   Layout, CaseDrawer, FacetBar, ModelComparison, PatternCharts, Pagination, loading/empty/error states, ui.tsx
-  lib/          formatting (R$, dates), chart colours, keys.ts (is the user typing?)
+  components/   Layout, CaseDrawer, FacetBar, ModelComparison, ModelCharts, PatternCharts, Pagination, loading/empty/error states, ui.tsx
+  lib/          formatting (R$, dates), chart colours, keys.ts (is the user typing?),
+                modelNotes.ts (the model page's sentences, built from the report's numbers)
   pages/        one file per screen
 ```

@@ -12,6 +12,7 @@ import { ScorePage } from "./pages/ScorePage";
 // so the login page and the review queue download less.
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
 const AdminConsole = lazy(() => import("./pages/AdminConsole").then((m) => ({ default: m.AdminConsole })));
+const ModelPage = lazy(() => import("./pages/ModelPage").then((m) => ({ default: m.ModelPage })));
 const CustomerPage = lazy(() => import("./pages/CustomerPage").then((m) => ({ default: m.CustomerPage })));
 
 export function App() {
@@ -26,6 +27,7 @@ export function App() {
         <Route path="customers" element={<CustomersPage />} />
         <Route path="customers/:id" element={<Suspense><CustomerPage /></Suspense>} />
         <Route path="analytics" element={<Suspense><AnalyticsPage /></Suspense>} />
+        <Route path="model" element={<Suspense><ModelPage /></Suspense>} />
         <Route path="rules" element={<RulesPage />} />
         <Route path="score" element={<ScorePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

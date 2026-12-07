@@ -12,6 +12,7 @@ import type {
   CustomerDetail,
   CustomerListItem,
   Decision,
+  EvaluationReport,
   GroupStat,
   Page,
   QueueCounts,
@@ -199,5 +200,15 @@ export function useScore() {
     onSuccess: (result) => {
       if (!result.dry_run) void client.invalidateQueries();
     },
+  });
+}
+
+/** The last training run's evaluation report. It only changes when the model is retrained. */
+export function useModelReport() {
+  return useQuery({
+    queryKey: ["model", "report"],
+    queryFn: () => get<EvaluationReport>("/model/report"),
+    staleTime: 10 * 60_000,
+    retry: false,
   });
 }

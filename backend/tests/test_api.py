@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import copy
+import json
+import os
+import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -452,3 +456,24 @@ def test_batch_job_scores_and_opens_cases(
         assert scores == sorted(scores, reverse=True) and all(s > 70 for s in scores)
         listed = client.get("/api/v1/customers?band=high&sort=-score", headers=headers).json()
         assert listed["total"] >= 1
+
+
+def test_model_report(api: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import settings
+
+    path = tmp_path / "evaluation_report.json"
+    monkeypatch.setattr(settings, "report_path", path)
+    assert api.get("/api/v1/model/report").status_code == 401
+    headers = login(api)
+    missing = api.get("/api/v1/model/report", headers=headers)
+    assert missing.status_code == 404
+    assert "setup" in missing.json()["detail"]
+
+    path.write_text(json.dumps({"version": 1, "winner": "CatBoost"}), encoding="utf-8")
+    r = api.get("/api/v1/model/report", headers=headers)
+    assert r.status_code == 200
+    assert r.json()["winner"] == "CatBoost"
+    # A retrain rewrites the file; the API notices without a restart.
+    path.write_text(json.dumps({"version": 1, "winner": "LightGBM"}), encoding="utf-8")
+    os.utime(path, (time.time() + 5, time.time() + 5))
+    assert api.get("/api/v1/model/report", headers=headers).json()["winner"] == "LightGBM"
