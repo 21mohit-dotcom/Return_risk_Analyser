@@ -134,3 +134,28 @@ def test_mlflow_tracking_logs_runs(frame: pd.DataFrame, tmp_path: Path) -> None:
     runs = mlflow.search_runs(experiment_names=["returnguard-phase2"])
     assert len(runs) == 1
     assert runs["metrics.m"].iloc[0] == 0.5
+
+
+def test_evaluation_report_is_complete_json(result: TrainResult, tmp_path: Path) -> None:
+    import json
+
+    from returnguard_ml.model.evaluation import build_report, write_report_json
+
+    data = build_report(result, TRAIN_CFG)
+    path = tmp_path / "report.json"
+    write_report_json(data, path)  # allow_nan=False: fails on any NaN
+    back = json.loads(path.read_text(encoding="utf-8"))
+    assert back["winner"] == result.winner
+    names = [m["name"] for m in back["models"]]
+    assert names == list(result.ranking.index)
+    roles = {m["name"]: m["role"] for m in back["models"]}
+    assert roles[result.winner] == "winner" and roles["Logistic regression"] == "reference"
+    winner = next(m for m in back["models"] if m["role"] == "winner")
+    assert len(winner["tuning"]["history"]) == TRAIN_CFG.n_trials
+    assert len(winner["pr_curve"]) == 51
+    assert back["threshold"]["valid"] and back["calibration"]["after"]
+    c = back["confusion"]
+    assert c["tp"] + c["fp"] + c["fn"] + c["tn"] == len(result.split.test)
+    assert back["patterns"] and back["logistic_weights"]
+    assert len(back["experiments"]["class_weight"]["runs"]) == 3
+    assert len(back["experiments"]["drift"]["runs"]) == 2

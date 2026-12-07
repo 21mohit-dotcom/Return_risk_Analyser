@@ -43,6 +43,7 @@ from returnguard_ml.model.dataset import (
     time_folds,
     time_split,
 )
+from returnguard_ml.model.evaluation import build_report, write_report_json
 from returnguard_ml.model.explain import global_importance, reason_codes
 from returnguard_ml.model.metrics import (
     CostModel,
@@ -99,6 +100,11 @@ class Tuned:
     params: dict[str, Any]
     n_trees: int | None  # from early stopping; None for models without it
     score: float  # mean PR-AUC over the time folds
+    # For the dashboard's model selection page: every trial's score, the best trial's
+    # score on each fold, and how much each setting mattered (Optuna's fANOVA).
+    history: list[float] = field(default_factory=list)
+    fold_scores: list[float] = field(default_factory=list)
+    param_importance: dict[str, float] = field(default_factory=dict)
 
 
 def tune(
@@ -128,6 +134,7 @@ def tune(
         score = float(np.mean(pr_aucs))
         trial.set_user_attr("n_trees", int(np.mean(iterations)) if iterations else None)
         trial.set_user_attr("params", params)
+        trial.set_user_attr("fold_scores", [float(v) for v in pr_aucs])
         if on_trial is not None:
             on_trial(trial.number, params, score)
         return score
@@ -136,7 +143,19 @@ def tune(
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed))
     study.optimize(objective, n_trials=n_trials)
     best = study.best_trial
-    return Tuned(best.user_attrs["params"], best.user_attrs["n_trees"], float(best.value or 0.0))
+    importance: dict[str, float] = {}
+    with contextlib.suppress(Exception):  # needs a few trials with different settings
+        importance = {
+            k: float(v) for k, v in optuna.importance.get_param_importances(study).items()
+        }
+    return Tuned(
+        best.user_attrs["params"],
+        best.user_attrs["n_trees"],
+        float(best.value or 0.0),
+        history=[float(t.value) for t in study.trials if t.value is not None],
+        fold_scores=list(best.user_attrs["fold_scores"]),
+        param_importance=importance,
+    )
 
 
 class Tracker:
@@ -186,12 +205,6 @@ class Tracker:
 
 
 @dataclass
-# --------------------------------------------------------------------------------------
-# The pipeline
-# --------------------------------------------------------------------------------------
-
-
-@dataclass
 class Scored:
     """One model's calibrated scores, its threshold, and how it did."""
 
@@ -222,6 +235,11 @@ class TrainResult:
     # Every trained model (the winner too), for side-by-side comparison in the dashboard.
     # Only `model` makes decisions.
     comparison: dict[str, ReturnRiskModel] = field(default_factory=dict)
+    # Raw material for the evaluation report (model/evaluation.py).
+    scored: dict[str, Scored] = field(default_factory=dict)
+    tuning: dict[str, Tuned] = field(default_factory=dict)
+    shap_sample: pd.DataFrame | None = None
+    shap_values: np.ndarray | None = None
 
 
 def _prefixed(prefix: str, d: dict[str, float]) -> dict[str, float]:
@@ -279,6 +297,7 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
 
     # The race: same folds, same budget.
     candidates: list[Scored] = []
+    tuning: dict[str, Tuned] = {}
     for cls in cfg.candidates:
         log.info("tuning %s (%d trials)", cls.name, cfg.n_trials)
         with tracker.run(f"{cls.name} search"):
@@ -288,6 +307,7 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
                     tracker.log(params=params, metrics={"mean_fold_pr_auc": score})
 
             tuned = tune(cls, folds, cfg.n_trials, cfg.seed, on_trial)
+            tuning[cls.name] = tuned
             cand = cls(cfg.seed)
             final = cand.final_params(tuned.params, tuned.n_trees)
             cand.fit(tr, None, final)
@@ -364,7 +384,8 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
 
     assert best.estimator is not None  # noqa: S101  (candidates always carry one)
     sample = te.sample(min(len(te), 1000), random_state=cfg.seed)
-    importance = global_importance(best.estimator.contributions(sample), MODEL_FEATURES)
+    shap_values = best.estimator.contributions(sample)
+    importance = global_importance(shap_values, MODEL_FEATURES)
     top = np.argsort(-best.p_test, kind="stable")[:3]
     examples = te.iloc[top][["return_id", "refund_amount", "is_fraud", "fraud_pattern"]].copy()
     examples["fraud_probability"] = best.p_test[top]
@@ -418,6 +439,10 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
         examples=examples,
         params={s.name: s.params for s in candidates},
         comparison=comparison,
+        scored={s.name: s for s in everyone},
+        tuning=tuning,
+        shap_sample=sample,
+        shap_values=shap_values,
     )
 
 
@@ -593,6 +618,12 @@ def main() -> None:
         default=MODELS_DIR / "compare",
         help="where every trained model is saved for the dashboard's model comparison",
     )
+    parser.add_argument(
+        "--report-json",
+        type=Path,
+        default=MODELS_DIR / "evaluation_report.json",
+        help="curves, tuning history and experiments for the dashboard's model selection page",
+    )
     parser.add_argument("--no-mlflow", action="store_true", help="skip experiment tracking")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -615,6 +646,7 @@ def main() -> None:
         args.out.write_text(text, encoding="utf-8")
         res.model.save(args.model)
         save_comparison(res.comparison, args.compare_dir)
+        write_report_json(build_report(res, cfg), args.report_json)
         tracker.log(
             params={"winner": res.winner, "threshold": res.model.threshold},
             metrics={str(k): float(v) for k, v in res.ranking.T[res.winner].items()},

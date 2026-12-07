@@ -13,6 +13,7 @@ from app.api.v1.routes import (
     customers,
     export,
     health,
+    model,
     returns,
     review,
     rules,
@@ -31,5 +32,6 @@ for module in (
     rules,
     export,
     admin,
+    model,
 ):
     api_router.include_router(module.router)

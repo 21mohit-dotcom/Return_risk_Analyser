@@ -264,6 +264,11 @@ fraud probability from every model". Here is what changed and why.
   into an importable module (`model/zoo.py`). A test now checks this.
 - Very small probabilities show as "<0.1%" rather than a misleading "0%".
 
+### The Model page
+`/model` explains how the production model was chosen, with charts and sentences
+built from the training run's own report. Walkthrough for interviews:
+[model-selection.md](model-selection.md).
+
 ## 10. Exercises
 
 1. Open the browser dev tools, Network tab. Open a case, close it, open it

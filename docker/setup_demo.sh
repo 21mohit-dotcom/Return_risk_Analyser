@@ -16,14 +16,16 @@ else
 fi
 
 echo "== 3/5 Train the model (${TRIALS} Optuna trials per model; about 5 minutes for 10)"
-# models/compare/ holds every trained model for the dashboard's model comparison
-# (added after Phase 4); a model saved before that is trained again once.
-if [ -f models/returnguard_model.joblib ] && [ -d models/compare ] && [ "${RETRAIN:-0}" != "1" ]; then
+# models/compare/ holds every trained model for the dashboard's model comparison and
+# models/evaluation_report.json feeds the model selection page (both added after
+# Phase 4); models saved before those existed are trained again once.
+if [ -f models/returnguard_model.joblib ] && [ -d models/compare ] \
+    && [ -f models/evaluation_report.json ] && [ "${RETRAIN:-0}" != "1" ]; then
     echo "models/ already has the trained models, skipping (set RETRAIN=1 to redo)"
 else
     (cd ml && uv run --no-sync python -m returnguard_ml.model.train \
         --trials "$TRIALS" --no-mlflow --out ../models/model_comparison.md \
-        --compare-dir ../models/compare)
+        --compare-dir ../models/compare --report-json ../models/evaluation_report.json)
 fi
 
 echo "== 4/5 Create tables and load the data into Postgres"

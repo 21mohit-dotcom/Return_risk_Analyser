@@ -155,6 +155,16 @@ decides; the others are a second opinion.
 
 ![Admin console: system health, backlog, decisions per day and team activity](docs/images/dashboard-admin-console.png)
 
+![Model page: cost at every threshold, confusion matrix, precision and recall trade-off](docs/images/dashboard-model-selection.png)
+
+**How the model was chosen** (`/model`, for every user): the evidence behind the
+production model, drawn from the training run's own report
+(`models/evaluation_report.json`): the time split, every model's PR curve and
+bootstrap interval, each Optuna search and which settings mattered, a class-weight
+experiment, the drift fix, the cost-based threshold with a confusion matrix,
+calibration, SHAP patterns, logistic regression weights and short interview answers.
+Walkthrough: [`docs/learning/model-selection.md`](docs/learning/model-selection.md).
+
 **Admins get their own console** (dark header, ADMIN badge): API and database
 health, live p50/p95 latency, the open backlog, decisions per day, what each
 analyst decided, the fallback rules and model versions, and a labels CSV export.

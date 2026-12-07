@@ -290,3 +290,126 @@ export interface LabelRow {
   model_version: string;
   score: number;
 }
+
+// ---------- Model selection page: models/evaluation_report.json from training ----------
+
+export interface PrPoint {
+  recall: number;
+  precision: number | null;
+}
+
+export interface TuningHistory {
+  history: number[];
+  fold_scores: number[];
+  param_importance: Record<string, number>;
+  n_trees: number | null;
+}
+
+export interface ModelResult {
+  name: string;
+  role: "winner" | "candidate" | "reference";
+  tuning_score: number | null;
+  valid_pr_auc: number | null;
+  test_pr_auc: number | null;
+  test_pr_auc_low: number | null;
+  test_pr_auc_high: number | null;
+  test_roc_auc: number | null;
+  test_recall_at_80_precision: number | null;
+  test_precision_top_5pct: number | null;
+  threshold: number | null;
+  test_precision: number;
+  test_recall: number;
+  test_flag_rate: number;
+  test_total_cost: number;
+  pr_curve: PrPoint[];
+  params: Record<string, number | string | boolean | null>;
+  tuning: TuningHistory | null;
+}
+
+export interface ThresholdPoint {
+  threshold: number;
+  total_cost: number;
+  fraud_refunds_lost: number;
+  review_and_friction: number;
+  precision: number;
+  recall: number;
+  flag_rate: number;
+}
+
+export interface CalibrationBin {
+  low: number;
+  high: number;
+  count: number;
+  mean_predicted: number;
+  actual_rate: number;
+}
+
+export interface PatternGroup {
+  label: string;
+  count: number;
+  push: number;
+}
+
+export interface FeaturePattern {
+  feature: string;
+  kind: "number" | "category" | "values";
+  mean_abs_shap: number;
+  groups: PatternGroup[];
+}
+
+export interface ExperimentRun {
+  label: string;
+  weight?: number;
+  valid_pr_auc: number | null;
+  valid_ece: number | null;
+  valid_mean_predicted: number | null;
+  valid_actual_rate: number | null;
+  test_pr_auc?: number | null;
+  test_ece?: number | null;
+}
+
+export interface EvaluationReport {
+  version: number;
+  generated_at: string;
+  winner: string;
+  seed: number;
+  n_trials: number;
+  cost_model: { review_cost: number; honest_friction_cost: number };
+  split: {
+    valid_start: string;
+    test_start: string;
+    tuning_fold_start: string;
+    dropped_unlabelled: number;
+    sizes: { name: string; returns: number; fraud_rate: number | null }[];
+  };
+  models: ModelResult[];
+  costs: ({ policy: string } & Record<string, number | null>)[];
+  threshold: { chosen: number; valid: ThresholdPoint[]; test: ThresholdPoint[] };
+  confusion: { tp: number; fp: number; fn: number; tn: number };
+  calibration: {
+    before: CalibrationBin[];
+    after: CalibrationBin[];
+    summary: { name: string; brier: number | null; ece: number | null; mean_predicted: number | null; actual_rate: number | null }[];
+  };
+  score_histogram: { low: number; high: number; fraud: number; honest: number }[];
+  importance: { feature: string; mean_abs_shap: number }[];
+  patterns: FeaturePattern[];
+  pattern_recall: { pattern: string; fraud_returns: number; rules_high_band: number | null; model: number | null }[];
+  logistic_weights: { feature: string; weight: number; odds_ratio: number }[];
+  experiments: {
+    params: Record<string, number | string>;
+    class_weight: { fraud_share_train: number | null; runs: ExperimentRun[] };
+    drift: {
+      runs: ExperimentRun[];
+      medians: { feature: string; drifting: boolean; train_median: number | null; valid_median: number | null; test_median: number | null }[];
+    };
+  };
+  examples: {
+    return_id: string;
+    refund_amount: number;
+    fraud_probability: number;
+    is_fraud: boolean;
+    fraud_pattern: string | null;
+    reasons: string[];
+  }[];
+}

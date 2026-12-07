@@ -13,6 +13,7 @@ const ANALYST_LINKS: NavItem[] = [
   { to: "/queue", label: "Review queue" },
   { to: "/customers", label: "Customers" },
   { to: "/analytics", label: "Analytics" },
+  { to: "/model", label: "Model" },
   { to: "/rules", label: "Rules" },
   { to: "/score", label: "Try a score" },
 ];
@@ -23,6 +24,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: "/queue", label: "Review queue" },
   { to: "/customers", label: "Customers" },
   { to: "/analytics", label: "Analytics" },
+  { to: "/model", label: "Model" },
   { to: "/rules", label: "Rules" },
   { to: "/score", label: "Try a score" },
 ];
