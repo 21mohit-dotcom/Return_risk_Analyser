@@ -149,21 +149,23 @@ distribution, how fast returns are requested after delivery, hold rate by reason
 and each category's trend in small multiples.
 
 **Model comparison:** every model from the Phase 2 race is saved to
-`models/compare/`. The case drawer and Try a score show each model's fraud
+`models/compare/`. The case drawer and the scoring sandbox show each model's fraud
 probability side by side with its own threshold. Only the production model
 decides; the others are a second opinion.
 
 ![Admin console: system health, backlog, decisions per day and team activity](docs/images/dashboard-admin-console.png)
 
-![Model page: cost at every threshold, confusion matrix, precision and recall trade-off](docs/images/dashboard-model-selection.png)
+![Model page: registry strip and the threshold and cost tab](docs/images/dashboard-model-selection.png)
 
-**How the model was chosen** (`/model`, for every user): the evidence behind the
-production model, drawn from the training run's own report
-(`models/evaluation_report.json`): the time split, every model's PR curve and
-bootstrap interval, each Optuna search and which settings mattered, a class-weight
-experiment, the drift fix, the cost-based threshold with a confusion matrix,
-calibration, SHAP patterns, logistic regression weights and short interview answers.
-Walkthrough: [`docs/learning/model-selection.md`](docs/learning/model-selection.md).
+**Model performance** (`/model`): the production model's registry details and its
+training run's evaluation, read from `models/evaluation_report.json`. Tabs:
+overview (holdout metrics, PR curves, confusion matrix), candidates (leaderboard
+with bootstrap intervals), threshold and cost, calibration, features (SHAP
+importance and effects, baseline coefficients, recall by fraud pattern), data and
+drift (time split, feature stability, ablations), training runs (Optuna history,
+hyperparameter importance, selected settings).
+How each part works, with interview answers:
+[`docs/learning/model-selection.md`](docs/learning/model-selection.md).
 
 **Admins get their own console** (dark header, ADMIN badge): API and database
 health, live p50/p95 latency, the open backlog, decisions per day, what each

@@ -137,7 +137,7 @@ twice, **except 4xx errors** (asking again will not fix a 404 or a 403).
 | Customer detail | `/customers/{id}` | Flags, score trend chart with the 70 threshold, every return |
 | Analytics | `/analytics/summary`, `/trends`, `/categories` | Each chart's title is the question it answers |
 | Rules | `GET /rules`, `PUT /rules/{id}` | Inputs only for admins. The API also checks (403): never trust the UI alone for security |
-| Try a score | `POST /score/return?dry_run=true` | Shows the API live in a demo: score, action, reasons, latency |
+| Scoring sandbox (`/score`) | `POST /score/return?dry_run=true` | Shows the API live in a demo: score, action, reasons, latency |
 
 **Code splitting:** Recharts is big, so the two chart pages are loaded with
 `React.lazy` only when first opened. The login page and the queue download less.
@@ -265,8 +265,9 @@ fraud probability from every model". Here is what changed and why.
 - Very small probabilities show as "<0.1%" rather than a misleading "0%".
 
 ### The Model page
-`/model` explains how the production model was chosen, with charts and sentences
-built from the training run's own report. Walkthrough for interviews:
+`/model` shows the production model's performance and how it was selected, read
+from the training run's report, in the neutral style of an internal ML tool.
+Explanations and interview answers:
 [model-selection.md](model-selection.md).
 
 ## 10. Exercises

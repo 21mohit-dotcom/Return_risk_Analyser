@@ -43,10 +43,10 @@ export function ScorePage() {
 
   return (
     <>
-      <PageHeader title="Try a score" />
+      <PageHeader title="Scoring sandbox" />
       <p className="-mt-3 mb-5 max-w-2xl text-[13px] text-muted">
-        This sends a return request to the scoring API exactly as a shop's checkout would. With "Dry run" on, nothing
-        is saved. The demo data covers 2017 to 2018, so set the request date in that range.
+        Submit a return request to the scoring API, as the checkout service does. Dry run scores without saving.
+        Data covers 2017 to 2018.
       </p>
       <div className="grid items-start gap-6 lg:grid-cols-[400px_1fr]">
         <Panel className="p-5">
@@ -109,9 +109,9 @@ export function ScorePage() {
           </Panel>
           {(compare.data || compare.isError || compare.isPending) && (
             <Panel className="p-5">
-              <h2 className="mb-1 font-medium">What would each model say?</h2>
+              <h2 className="mb-1 font-medium">Model comparison</h2>
               <p className="mb-4 text-xs text-muted">
-                Every model from the training race, plus the rule baseline, on the same return. Nothing is saved.
+                All registered models and the rule baseline on this request. Not saved.
               </p>
               {compare.isPending && <div className="skeleton h-40 w-full" aria-hidden="true" />}
               {compare.isError && (

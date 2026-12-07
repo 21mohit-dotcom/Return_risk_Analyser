@@ -22,7 +22,7 @@ export function AdminConsole() {
     <>
       <PageHeader title="Admin console" />
       <p className="-mt-3 mb-6 max-w-2xl text-[13px] text-muted">
-        System health, the review backlog, what the team is deciding, and which rules and models are live.
+        System health, review backlog, team activity, live rules and model versions.
       </p>
       <SystemStrip />
       <div className="mt-6 grid gap-6 lg:grid-cols-[360px_1fr]">
@@ -264,7 +264,7 @@ function RulesSnapshot() {
       </div>
       <p className="px-5 pt-3 text-xs text-muted">
         {list.length > 0 &&
-          `${on.length} of ${list.length} rules on. They score returns only if the model cannot be loaded.`}
+          `${on.length} of ${list.length} rules on. Used only when the model is unavailable.`}
       </p>
       <ul className="px-5 py-3">
         {list.map((r) => (
@@ -335,7 +335,7 @@ function ModelsAndLabels() {
       <div className="border-t border-line px-5 py-4">
         <h3 className="text-[13px] font-medium">Training labels</h3>
         <p className="mt-0.5 text-xs text-muted">
-          Every analyst verdict as a labelled row, for retraining the model (Phase 6).
+          Analyst verdicts as labelled rows for retraining.
         </p>
         <div className="mt-3 flex items-center gap-3">
           <Button onClick={() => void exportLabels()}>
