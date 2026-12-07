@@ -1,6 +1,114 @@
 {
   "components": {
     "schemas": {
+      "Activity": {
+        "properties": {
+          "analysts": {
+            "items": {
+              "$ref": "#/components/schemas/AnalystActivity"
+            },
+            "title": "Analysts",
+            "type": "array"
+          },
+          "decisions_by_day": {
+            "description": "Last 30 days with decisions",
+            "items": {
+              "$ref": "#/components/schemas/DecisionDay"
+            },
+            "title": "Decisions By Day",
+            "type": "array"
+          },
+          "oldest_open_case_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Open Case At"
+          },
+          "open_cases": {
+            "title": "Open Cases",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "analysts",
+          "decisions_by_day",
+          "open_cases",
+          "oldest_open_case_at"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
+      "AnalystActivity": {
+        "properties": {
+          "decided": {
+            "title": "Decided",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "fraud": {
+            "title": "Fraud",
+            "type": "integer"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Decided At"
+          },
+          "legit": {
+            "title": "Legit",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "analyst",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "full_name",
+          "role",
+          "is_active",
+          "decided",
+          "fraud",
+          "legit",
+          "last_decided_at"
+        ],
+        "title": "AnalystActivity",
+        "type": "object"
+      },
       "Body_login_api_v1_auth_login_post": {
         "properties": {
           "client_id": {
@@ -60,6 +168,52 @@
         "title": "Body_login_api_v1_auth_login_post",
         "type": "object"
       },
+      "CategoryReasonCell": {
+        "description": "One cell of the category x stated reason grid.",
+        "properties": {
+          "category_group": {
+            "title": "Category Group",
+            "type": "string"
+          },
+          "high_risk": {
+            "title": "High Risk",
+            "type": "integer"
+          },
+          "high_risk_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Risk Rate"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "returns": {
+            "title": "Returns",
+            "type": "integer"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category_group",
+          "reason",
+          "returns",
+          "scored",
+          "high_risk",
+          "high_risk_rate"
+        ],
+        "title": "CategoryReasonCell",
+        "type": "object"
+      },
       "CategoryStat": {
         "properties": {
           "avg_score": {
@@ -115,6 +269,48 @@
           "refund_amount"
         ],
         "title": "CategoryStat",
+        "type": "object"
+      },
+      "Comparison": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a model is missing, if one is",
+            "title": "Note"
+          },
+          "opinions": {
+            "description": "Production model first, then by score",
+            "items": {
+              "$ref": "#/components/schemas/ModelOpinion"
+            },
+            "title": "Opinions",
+            "type": "array"
+          },
+          "return_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Id"
+          }
+        },
+        "required": [
+          "return_id",
+          "opinions",
+          "note"
+        ],
+        "title": "Comparison",
         "type": "object"
       },
       "CustomerDetail": {
@@ -417,6 +613,30 @@
         "title": "CustomerListItem",
         "type": "object"
       },
+      "DecisionDay": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "fraud": {
+            "title": "Fraud",
+            "type": "integer"
+          },
+          "legit": {
+            "title": "Legit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "fraud",
+          "legit"
+        ],
+        "title": "DecisionDay",
+        "type": "object"
+      },
       "DecisionIn": {
         "properties": {
           "decision": {
@@ -445,6 +665,64 @@
           "decision"
         ],
         "title": "DecisionIn",
+        "type": "object"
+      },
+      "GroupStat": {
+        "description": "Returns grouped by one property (stated reason, how fast it came back, ...).",
+        "properties": {
+          "avg_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Score"
+          },
+          "high_risk": {
+            "title": "High Risk",
+            "type": "integer"
+          },
+          "high_risk_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Risk Rate"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "refund_amount": {
+            "title": "Refund Amount",
+            "type": "number"
+          },
+          "returns": {
+            "title": "Returns",
+            "type": "integer"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "returns",
+          "scored",
+          "high_risk",
+          "high_risk_rate",
+          "avg_score",
+          "refund_amount"
+        ],
+        "title": "GroupStat",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -512,6 +790,89 @@
           "score"
         ],
         "title": "LabelRow",
+        "type": "object"
+      },
+      "ModelOpinion": {
+        "description": "What one model thinks of the same return. Only the production model decides.",
+        "properties": {
+          "band": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "fraud_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calibrated; null for the rules",
+            "title": "Fraud Probability"
+          },
+          "is_production": {
+            "title": "Is Production",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "Model family, e.g. CatBoost or Rule baseline",
+            "title": "Model",
+            "type": "string"
+          },
+          "score": {
+            "description": "On the same 0 to 100 scale as production",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          },
+          "test_pr_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How well it ranked fraud on the test months",
+            "title": "Test Pr Auc"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This model's own hold threshold (probability)",
+            "title": "Threshold"
+          },
+          "would_hold": {
+            "description": "Would this model send the return to review?",
+            "title": "Would Hold",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "fraud_probability",
+          "score",
+          "band",
+          "would_hold",
+          "threshold",
+          "test_pr_auc",
+          "is_production"
+        ],
+        "title": "ModelOpinion",
         "type": "object"
       },
       "Page_CustomerListItem_": {
@@ -608,6 +969,73 @@
           "size"
         ],
         "title": "Page[ReviewCaseOut]",
+        "type": "object"
+      },
+      "QueueCounts": {
+        "description": "How the queue splits up, so analysts can pick a slice instead of paging.",
+        "properties": {
+          "by_category": {
+            "items": {
+              "$ref": "#/components/schemas/QueueFacet"
+            },
+            "title": "By Category",
+            "type": "array"
+          },
+          "by_reason": {
+            "items": {
+              "$ref": "#/components/schemas/QueueFacet"
+            },
+            "title": "By Reason",
+            "type": "array"
+          },
+          "by_score": {
+            "description": "Score ranges: 71-79, 80-89, 90-100",
+            "items": {
+              "$ref": "#/components/schemas/QueueFacet"
+            },
+            "title": "By Score",
+            "type": "array"
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "refund_amount": {
+            "title": "Refund Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cases",
+          "refund_amount",
+          "by_category",
+          "by_reason",
+          "by_score"
+        ],
+        "title": "QueueCounts",
+        "type": "object"
+      },
+      "QueueFacet": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "refund_amount": {
+            "title": "Refund Amount",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "cases",
+          "refund_amount"
+        ],
+        "title": "QueueFacet",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -1211,6 +1639,31 @@
         "title": "RuleUpdate",
         "type": "object"
       },
+      "ScoreBucket": {
+        "properties": {
+          "end": {
+            "description": "Highest score in the bucket (9, 19, ... 100)",
+            "title": "End",
+            "type": "integer"
+          },
+          "returns": {
+            "title": "Returns",
+            "type": "integer"
+          },
+          "start": {
+            "description": "Lowest score in the bucket (0, 10, ... 90)",
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "returns"
+        ],
+        "title": "ScoreBucket",
+        "type": "object"
+      },
       "ScoreRequest": {
         "description": "A customer has just asked to return one item of a delivered order.",
         "examples": [
@@ -1413,6 +1866,83 @@
           "latency_ms"
         ],
         "title": "ScoreResponse",
+        "type": "object"
+      },
+      "ScoringStats": {
+        "properties": {
+          "api_scores": {
+            "description": "Scored live through POST /score/return",
+            "title": "Api Scores",
+            "type": "integer"
+          },
+          "batch_scores": {
+            "description": "Scored by the batch job",
+            "title": "Batch Scores",
+            "type": "integer"
+          },
+          "last_scored_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scored At"
+          },
+          "latency_p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median API scoring time (live scores)",
+            "title": "Latency P50 Ms"
+          },
+          "latency_p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P95 Ms"
+          },
+          "rules_scores": {
+            "description": "Scored by the rule fallback instead of the model",
+            "title": "Rules Scores",
+            "type": "integer"
+          },
+          "total_scores": {
+            "title": "Total Scores",
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionCount"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total_scores",
+          "api_scores",
+          "batch_scores",
+          "rules_scores",
+          "latency_p50_ms",
+          "latency_p95_ms",
+          "versions",
+          "last_scored_at"
+        ],
+        "title": "ScoringStats",
         "type": "object"
       },
       "Summary": {
@@ -1625,6 +2155,35 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VersionCount": {
+        "properties": {
+          "last_scored_at": {
+            "format": "date-time",
+            "title": "Last Scored At",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          },
+          "scores": {
+            "title": "Scores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_version",
+          "scorer",
+          "scores",
+          "last_scored_at"
+        ],
+        "title": "VersionCount",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1651,6 +2210,60 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/activity": {
+      "get": {
+        "description": "Decisions per user, decisions per day (last 30 days) and the open backlog.",
+        "operationId": "get_activity_api_v1_admin_activity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Activity",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/scoring": {
+      "get": {
+        "description": "How many scores came from the API, the batch job and the rule fallback, live\nscoring latency (p50 and p95), and which model versions produced them.",
+        "operationId": "get_scoring_stats_api_v1_admin_scoring_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoringStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Scoring Stats",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/analytics/categories": {
       "get": {
         "operationId": "get_categories_api_v1_analytics_categories_get",
@@ -1676,6 +2289,130 @@
           }
         ],
         "summary": "Get Categories",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/category-reasons": {
+      "get": {
+        "description": "High-risk share for every category and stated reason pair (for a heatmap).",
+        "operationId": "get_category_reasons_api_v1_analytics_category_reasons_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryReasonCell"
+                  },
+                  "title": "Response Get Category Reasons Api V1 Analytics Category Reasons Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Category Reasons",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/reasons": {
+      "get": {
+        "description": "Returns by the reason the customer picked, with the high-risk share of each.",
+        "operationId": "get_reasons_api_v1_analytics_reasons_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupStat"
+                  },
+                  "title": "Response Get Reasons Api V1 Analytics Reasons Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Reasons",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/return-speed": {
+      "get": {
+        "description": "Returns by days between delivery and the request: do fast returns carry more risk?",
+        "operationId": "get_return_speed_api_v1_analytics_return_speed_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupStat"
+                  },
+                  "title": "Response Get Return Speed Api V1 Analytics Return Speed Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Return Speed",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/score-distribution": {
+      "get": {
+        "description": "How the latest scores spread from 0 to 100, in ten buckets.",
+        "operationId": "get_score_distribution_api_v1_analytics_score_distribution_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScoreBucket"
+                  },
+                  "title": "Response Get Score Distribution Api V1 Analytics Score Distribution Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Score Distribution",
         "tags": [
           "analytics"
         ]
@@ -1759,6 +2496,24 @@
                 }
               ],
               "title": "End"
+            }
+          },
+          {
+            "description": "Only this category group",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this category group",
+              "title": "Category"
             }
           }
         ],
@@ -2354,6 +3109,57 @@
         ]
       }
     },
+    "/api/v1/returns/{return_id}/compare": {
+      "get": {
+        "description": "What every model from the training race thinks of this return, side by side.\nOnly the production model's score decides; the others are for comparison.",
+        "operationId": "compare_models_api_v1_returns__return_id__compare_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "return_id",
+            "required": true,
+            "schema": {
+              "title": "Return Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Return not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Compare Models",
+        "tags": [
+          "returns"
+        ]
+      }
+    },
     "/api/v1/review-cases/labels": {
       "get": {
         "description": "Every analyst verdict as a training label (fraud = true). Phase 6 retraining\nreads this to learn from real decisions.",
@@ -2535,6 +3341,46 @@
         "parameters": [
           {
             "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-score",
+              "enum": [
+                "-score",
+                "created",
+                "-refund",
+                "-requested",
+                "requested"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
@@ -2566,6 +3412,29 @@
           },
           {
             "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "size_issue",
+                    "defective",
+                    "not_as_described",
+                    "changed_mind",
+                    "wrong_item"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            }
+          },
+          {
+            "in": "query",
             "name": "min_score",
             "required": false,
             "schema": {
@@ -2584,40 +3453,75 @@
           },
           {
             "in": "query",
-            "name": "sort",
+            "name": "max_score",
             "required": false,
             "schema": {
-              "default": "-score",
-              "enum": [
-                "-score",
-                "created",
-                "-refund"
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "title": "Sort",
-              "type": "string"
+              "title": "Max Score"
             }
           },
           {
             "in": "query",
-            "name": "page",
+            "name": "requested_from",
             "required": false,
             "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested From"
             }
           },
           {
+            "description": "Inclusive",
             "in": "query",
-            "name": "size",
+            "name": "requested_to",
             "required": false,
             "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Size",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive",
+              "title": "Requested To"
+            }
+          },
+          {
+            "description": "Customer name contains, or customer id",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Customer name contains, or customer id",
+              "title": "Q"
             }
           }
         ],
@@ -2649,6 +3553,190 @@
           }
         ],
         "summary": "Get Review Queue",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/api/v1/review-queue/counts": {
+      "get": {
+        "description": "How the matching cases split by category, stated reason and score range, so the\ndashboard can show clickable counts instead of making analysts page through.",
+        "operationId": "get_review_queue_counts_api_v1_review_queue_counts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "decided",
+                "all"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "size_issue",
+                    "defective",
+                    "not_as_described",
+                    "changed_mind",
+                    "wrong_item"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_score",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_score",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Score"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requested_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested From"
+            }
+          },
+          {
+            "description": "Inclusive",
+            "in": "query",
+            "name": "requested_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive",
+              "title": "Requested To"
+            }
+          },
+          {
+            "description": "Customer name contains, or customer id",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Customer name contains, or customer id",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Review Queue Counts",
         "tags": [
           "review"
         ]
@@ -2744,6 +3832,52 @@
         "summary": "Update Rule",
         "tags": [
           "rules"
+        ]
+      }
+    },
+    "/api/v1/score/compare": {
+      "post": {
+        "description": "Score a return with every model and the rule baseline, without saving anything.\nShows how much the model choice matters; production always uses one model.",
+        "operationId": "compare_endpoint_api_v1_score_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Order item not found"
+          },
+          "409": {
+            "description": "Item already returned"
+          },
+          "422": {
+            "description": "Request is invalid"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Compare Endpoint",
+        "tags": [
+          "scoring"
         ]
       }
     },

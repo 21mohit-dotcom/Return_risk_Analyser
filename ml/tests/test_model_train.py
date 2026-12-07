@@ -7,7 +7,15 @@ import pytest
 from returnguard_ml.data.simulate import SimConfig, load_olist, simulate
 from returnguard_ml.model.dataset import build_model_frame
 from returnguard_ml.model.predict import PlattCalibrator, ReturnRiskModel
-from returnguard_ml.model.train import Tracker, TrainConfig, TrainResult, report, train
+from returnguard_ml.model.train import (
+    Tracker,
+    TrainConfig,
+    TrainResult,
+    model_slug,
+    report,
+    save_comparison,
+    train,
+)
 from tests.conftest import write_fake_olist
 
 # More abusers than the real config, so even this small fake dataset has fraud
@@ -77,6 +85,26 @@ def test_model_round_trip_and_decide(
     assert list(out.columns) == ["fraud_probability", "hold", "hold_expected_value", "reasons"]
     assert out["fraud_probability"].between(0, 1).all()
     assert all(isinstance(r, list) and len(r) <= 3 for r in out["reasons"])
+
+
+def test_every_trained_model_is_saved_for_comparison(
+    result: TrainResult, frame: pd.DataFrame, tmp_path: Path
+) -> None:
+    assert list(result.comparison) == [
+        "Logistic regression", "Random Forest", "LightGBM", "XGBoost", "CatBoost",
+    ]  # fmt: skip
+    winner = result.comparison[result.winner]
+    assert winner.metadata["is_winner"] and winner.threshold == result.model.threshold
+    (tmp_path / "old-model.joblib").write_text("stale")
+    save_comparison(result.comparison, tmp_path)
+    files = sorted(p.name for p in tmp_path.glob("*.joblib"))
+    assert files == sorted(f"{model_slug(n)}.joblib" for n in result.comparison)
+    sample = frame.tail(3)
+    for name in result.comparison:
+        # Loaded in a fresh process the class must be importable (not from __main__).
+        loaded = ReturnRiskModel.load(tmp_path / f"{model_slug(name)}.joblib")
+        assert loaded.predict_proba(sample).shape == (3,)
+        assert loaded.estimator.__class__.__module__ == "returnguard_ml.model.zoo"
 
 
 def test_load_rejects_other_objects(tmp_path: Path) -> None:

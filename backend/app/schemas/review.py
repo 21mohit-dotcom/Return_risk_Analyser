@@ -42,3 +42,19 @@ class LabelRow(BaseModel):
     decided_at: datetime
     model_version: str
     score: int
+
+
+class QueueFacet(BaseModel):
+    key: str
+    cases: int
+    refund_amount: float
+
+
+class QueueCounts(BaseModel):
+    """How the queue splits up, so analysts can pick a slice instead of paging."""
+
+    cases: int
+    refund_amount: float
+    by_category: list[QueueFacet]
+    by_reason: list[QueueFacet]
+    by_score: list[QueueFacet] = Field(description="Score ranges: 71-79, 80-89, 90-100")

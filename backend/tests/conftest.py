@@ -21,13 +21,14 @@ from returnguard_ml.model.metrics import CostModel
 from returnguard_ml.model.predict import PlattCalibrator, ReturnRiskModel
 from returnguard_ml.model.zoo import CatBoostCandidate
 
-from app.api.deps import get_cache, get_scorer
+from app.api.deps import get_cache, get_comparison, get_scorer
 from app.core.config import settings
 from app.db.seed import seed
 from app.db.session import SessionLocal
 from app.jobs.create_user import DEMO_USERS, upsert_user
 from app.main import create_app
 from app.ml.cache import HistoryCache
+from app.ml.compare import ModelComparison
 from app.ml.scorer import ReturnScorer
 from tests.factory import write_dataset
 
@@ -92,10 +93,15 @@ def seeded_db(dataset_dir: Path) -> Path:
     return dataset_dir
 
 
-def make_client(scorer: ReturnScorer, cache: HistoryCache) -> TestClient:
+def make_client(
+    scorer: ReturnScorer, cache: HistoryCache, comparison: ModelComparison | None = None
+) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_scorer] = lambda: scorer
     app.dependency_overrides[get_cache] = lambda: cache
+    # No comparison models unless a test brings its own (never the developer's models/).
+    empty = ModelComparison(Path("/nonexistent"), 0.5)
+    app.dependency_overrides[get_comparison] = lambda: comparison or empty
     return TestClient(app)
 
 

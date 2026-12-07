@@ -30,18 +30,11 @@ from typing import Any
 import numpy as np
 import optuna
 import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline, make_pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from returnguard_ml.evaluate_rules import score_all
 from returnguard_ml.model.dataset import (
-    CATEGORICAL_FEATURES,
     DRIFTING_FEATURES,
     MODEL_FEATURES,
-    NUMERIC_FEATURES,
     STABLE_FEATURES,
     Split,
     SplitConfig,
@@ -61,7 +54,14 @@ from returnguard_ml.model.metrics import (
     ranking_metrics,
 )
 from returnguard_ml.model.predict import PlattCalibrator, ReturnRiskModel
-from returnguard_ml.model.zoo import CANDIDATES, Candidate
+from returnguard_ml.model.zoo import (
+    CANDIDATES,
+    LOGISTIC,
+    Candidate,
+    LogisticReference,
+    fit_logistic,
+    predict_logistic,
+)
 from returnguard_ml.paths import MLRUNS_DIR, MODELS_DIR, PROCESSED_DIR, RESULTS_DIR
 
 log = logging.getLogger(__name__)
@@ -69,7 +69,6 @@ log = logging.getLogger(__name__)
 EXPERIMENT = "returnguard-phase2"
 FRAUD_PATTERNS = ("wardrobing", "item_swap", "refund_not_returned")
 RULES = "Rule baseline"
-LOGISTIC = "Logistic regression"
 Folds = list[tuple[pd.DataFrame, pd.DataFrame]]
 
 
@@ -87,26 +86,7 @@ class TrainConfig:
 # --------------------------------------------------------------------------------------
 
 
-def _logistic_x(df: pd.DataFrame) -> pd.DataFrame:
-    x = df[MODEL_FEATURES]
-    return x.assign(**{c: x[c].astype(object) for c in CATEGORICAL_FEATURES})
-
-
-def fit_logistic(train: pd.DataFrame, seed: int) -> Pipeline:
-    """A linear model: the honest 'simple ML' baseline between rules and trees."""
-    cats = list(CATEGORICAL_FEATURES)
-    num_pipe = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())
-    cat_pipe = make_pipeline(
-        SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")
-    )
-    prep = ColumnTransformer([("num", num_pipe, NUMERIC_FEATURES), ("cat", cat_pipe, cats)])
-    model = Pipeline([("prep", prep), ("lr", LogisticRegression(max_iter=2000, random_state=seed))])
-    model.fit(_logistic_x(train), train["is_fraud"].to_numpy(dtype=int))
-    return model
-
-
-def predict_logistic(model: Pipeline, df: pd.DataFrame) -> np.ndarray:
-    return np.asarray(model.predict_proba(_logistic_x(df))[:, 1])
+# Lives in zoo.py so saved files point at an importable class (not __main__).
 
 
 # --------------------------------------------------------------------------------------
@@ -239,6 +219,9 @@ class TrainResult:
     importance: pd.DataFrame
     examples: pd.DataFrame
     params: dict[str, dict[str, Any]]
+    # Every trained model (the winner too), for side-by-side comparison in the dashboard.
+    # Only `model` makes decisions.
+    comparison: dict[str, ReturnRiskModel] = field(default_factory=dict)
 
 
 def _prefixed(prefix: str, d: dict[str, float]) -> dict[str, float]:
@@ -291,6 +274,7 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
         cfg.cost,
         tuning_score=float("nan"),
         params={},
+        estimator=LogisticReference(logistic, cfg.seed),
     )
 
     # The race: same folds, same budget.
@@ -405,6 +389,23 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
             "test_pr_auc": float(rows[best.name]["test_pr_auc"]),
         },
     )
+    comparison = {}
+    for s in [logit_scored, *candidates]:
+        assert s.estimator is not None and s.calibrator is not None  # noqa: S101
+        comparison[s.name] = ReturnRiskModel(
+            estimator=s.estimator,
+            calibrator=s.calibrator,
+            features=list(MODEL_FEATURES),
+            threshold=s.threshold,
+            cost=cfg.cost,
+            metadata={
+                "model_family": s.name,
+                "trained_at": model.metadata["trained_at"],
+                "tuning_pr_auc": None if np.isnan(s.tuning_score) else s.tuning_score,
+                "test_pr_auc": float(rows[s.name]["test_pr_auc"]),
+                "is_winner": s.name == best.name,
+            },
+        )
     return TrainResult(
         model=model,
         winner=best.name,
@@ -416,6 +417,7 @@ def train(frame: pd.DataFrame, cfg: TrainConfig, tracker: Tracker | None = None)
         importance=importance,
         examples=examples,
         params={s.name: s.params for s in candidates},
+        comparison=comparison,
     )
 
 
@@ -566,12 +568,31 @@ def report(res: TrainResult, cfg: TrainConfig) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def model_slug(name: str) -> str:
+    """'Random Forest' -> 'random-forest' (the file name in models/compare/)."""
+    return "-".join(name.lower().split())
+
+
+def save_comparison(models: dict[str, ReturnRiskModel], directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    for old in directory.glob("*.joblib"):
+        old.unlink()  # a model family dropped from the race must not linger
+    for name, m in models.items():
+        m.save(directory / f"{model_slug(name)}.joblib")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=PROCESSED_DIR)
     parser.add_argument("--trials", type=int, default=TrainConfig.n_trials)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "model_comparison.md")
     parser.add_argument("--model", type=Path, default=MODELS_DIR / "returnguard_model.joblib")
+    parser.add_argument(
+        "--compare-dir",
+        type=Path,
+        default=MODELS_DIR / "compare",
+        help="where every trained model is saved for the dashboard's model comparison",
+    )
     parser.add_argument("--no-mlflow", action="store_true", help="skip experiment tracking")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -593,6 +614,7 @@ def main() -> None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text, encoding="utf-8")
         res.model.save(args.model)
+        save_comparison(res.comparison, args.compare_dir)
         tracker.log(
             params={"winner": res.winner, "threshold": res.model.threshold},
             metrics={str(k): float(v) for k, v in res.ranking.T[res.winner].items()},

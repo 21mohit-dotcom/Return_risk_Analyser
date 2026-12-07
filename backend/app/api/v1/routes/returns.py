@@ -4,10 +4,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import Comparison, CurrentUser, DbSession, Scorer
 from app.schemas.common import Band, Page
+from app.schemas.compare import Comparison as ComparisonOut
 from app.schemas.returns import ReturnDetail, ReturnSummary
-from app.services.returns import list_returns, return_detail
+from app.services.returns import compare_return, list_returns, return_detail
 
 router = APIRouter(prefix="/returns", tags=["returns"])
 
@@ -34,3 +35,12 @@ def get_returns(
 def get_return(return_id: int, db: DbSession, _: CurrentUser) -> ReturnDetail:
     """One return with every score it got and the features the latest score used."""
     return return_detail(db, return_id)
+
+
+@router.get("/{return_id}/compare", responses={404: {"description": "Return not found"}})
+def compare_models(
+    return_id: int, db: DbSession, _: CurrentUser, scorer: Scorer, comparison: Comparison
+) -> ComparisonOut:
+    """What every model from the training race thinks of this return, side by side.
+    Only the production model's score decides; the others are for comparison."""
+    return compare_return(db, comparison, scorer.family, return_id)

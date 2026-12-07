@@ -23,10 +23,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.ml.cache import HistoryCache
+from app.ml.compare import ModelComparison, ordered, rule_opinion
 from app.ml.features import NewReturn, build_features, feature_snapshot
 from app.ml.history import History, load_history
 from app.ml.scorer import ReturnScorer, ScoreResult
 from app.models import Order, OrderItem, Product, Return, ReviewCase, RiskScore
+from app.schemas.compare import Comparison
 from app.schemas.score import ScoreRequest, ScoreResponse
 from app.services.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.services.rules import active_rules
@@ -240,3 +242,20 @@ def score_return(
         },
     )
     return ScoreOutcome(response_from_row(score, case.id if case else None, latency_ms=latency_ms))
+
+
+def compare_request(
+    db: Session,
+    scorer: ReturnScorer,
+    comparison: ModelComparison,
+    cache: HistoryCache,
+    req: ScoreRequest,
+) -> Comparison:
+    """What every model, and the rule baseline, would say about a new return.
+    Nothing is saved; the production model's answer is the one /score/return gives."""
+    new, _ = _new_return(db, req)
+    frame = build_features(get_history(db, cache, req.customer_id), new)
+    opinions = comparison.opinions(frame, scorer.family)
+    opinions.append(rule_opinion(frame.iloc[0], active_rules(db)))
+    note = None if len(opinions) > 1 else "No comparison models found. Run the setup again."
+    return Comparison(return_id=None, opinions=ordered(opinions), note=note)
