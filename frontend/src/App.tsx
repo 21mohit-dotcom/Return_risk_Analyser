@@ -11,6 +11,7 @@ import { ScorePage } from "./pages/ScorePage";
 // The two pages with charts load Recharts (a big library) only when first opened,
 // so the login page and the review queue download less.
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
+const AdminConsole = lazy(() => import("./pages/AdminConsole").then((m) => ({ default: m.AdminConsole })));
 const CustomerPage = lazy(() => import("./pages/CustomerPage").then((m) => ({ default: m.CustomerPage })));
 
 export function App() {
@@ -20,7 +21,8 @@ export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<QueuePage />} />
+        <Route index element={user.role === "admin" ? <Suspense><AdminConsole /></Suspense> : <Navigate to="/queue" replace />} />
+        <Route path="queue" element={<QueuePage />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="customers/:id" element={<Suspense><CustomerPage /></Suspense>} />
         <Route path="analytics" element={<Suspense><AnalyticsPage /></Suspense>} />

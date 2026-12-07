@@ -131,7 +131,7 @@ twice, **except 4xx errors** (asking again will not fix a 404 or a 403).
 | Screen | Endpoints | Notes |
 |---|---|---|
 | Login | `POST /auth/login` (form fields), `GET /auth/me` | OAuth2 password form, same as the `/docs` Authorize button |
-| Review queue (home) | `/review-queue`, `/analytics/summary`, `/analytics/categories` | Filters live in the URL: `/?status=decided&page=2&case=41`. Refresh or share the link and you get the same view |
+| Review queue (`/queue`) | `/review-queue`, `/review-queue/counts`, `/analytics/summary` | Filters live in the URL: `/queue?status=decided&page=2&case=41`. Refresh or share the link and you get the same view |
 | Case drawer | `/review-cases/{id}`, `/returns/{id}`, `POST .../decision` | Slides over the right side so the analyst keeps their place in the list |
 | Customers | `/customers?q=&band=`, `/export/flagged.csv` | Search waits 300 ms after typing stops (debounce): one request, not one per key |
 | Customer detail | `/customers/{id}` | Flags, score trend chart with the 70 threshold, every return |
@@ -209,6 +209,61 @@ Without Docker (needs Node.js 22): `cd frontend; npm install; npm run dev`.
   data: login, queue filters, the drawer, a fraud and a legit decision, customers,
   analytics, rules, try a score, with no console errors.
 
+## 9b. The upgrade: admin console, faster review, patterns, model comparison
+
+Feedback after the first version: "the admin screen looks like the analyst one,
+25 pages of Next is hard to work through, and I want more pattern charts and the
+fraud probability from every model". Here is what changed and why.
+
+### Two roles, two homes
+- `Layout.tsx` reads the user's role. Admins get a dark header with an ADMIN
+  badge and a **Console** link; analysts get the light header.
+- `App.tsx`: the home route (`/`) is `AdminConsole` for admins and a redirect to
+  `/queue` for analysts. Same app, different starting point for different jobs.
+- The console answers "is the system healthy and is the team keeping up": health
+  (`/health/ready`), live p50/p95 latency (`/admin/scoring`), the open backlog,
+  decisions per day and per analyst (`/admin/activity`). Both admin endpoints
+  return 403 to analysts: the API checks, not only the UI.
+
+### Working the queue without pressing Next 25 times
+- **Facets with counts** (`/review-queue/counts`): chips for category, stated
+  reason and score range, each with how many cases match. Click one to filter.
+  Interview detail: each facet's counts ignore *its own* filter (otherwise the
+  other chips of that row would all show 0), done with `dataclasses.replace`.
+- **Everything in the URL** (`?category=...&score=90-100&sort=-refund&page=2`):
+  refresh, back button and shared links all keep the view.
+- **Bigger pages** (50 by default), search by name or id (debounced), date range,
+  sort by score, refund or date.
+- **Keyboard**: `j`/`k` move, `Enter` opens, `/` search, `[` `]` page; in the
+  drawer `n`/`p` next and previous, `f`/`l` decide, `Esc` closes. `lib/keys.ts`
+  skips shortcuts while you type in a box (try `f` inside the notes field).
+- **Auto-next**: after a decision the drawer opens the next case. The choice is
+  saved in `localStorage`, so it survives a reload.
+
+### Pattern charts (Analytics, "Risk patterns")
+- Category x stated reason **heatmap** of hold rate. One colour, light to dark,
+  because it shows *how much*, not *which kind*. Cells with fewer than 5 scored
+  returns stay blank: a 100% rate from 1 return is noise, not a pattern.
+- **Score distribution** (SQL: `least(score // 10, 9)`; note `//` is integer
+  division, `/` gave decimals and wrong buckets).
+- **Return speed**: days from delivery to request, in buckets.
+- **Small multiples**: one tiny trend chart per category instead of ten lines
+  on one chart that nobody can read.
+
+### Every model's opinion
+- Training now saves *every* model of the race (logistic regression, random
+  forest, LightGBM, XGBoost, CatBoost) into `models/compare/`, each wrapped in
+  `ReturnRiskModel` with its own calibration and threshold.
+- `GET /returns/{id}/compare` uses the features saved with the latest score;
+  `POST /score/compare` builds them fresh and also adds the rule baseline. Nothing
+  is saved, and **only the production model decides**: the rest is a second
+  opinion. Disagreement between strong models is a hint to look closer.
+- Lesson learned: `joblib` (pickle) stores a class by its module path. The
+  logistic model class was defined in the training script, so it was saved as
+  `__main__.LogisticReference` and the API could not load it. Fix: move the class
+  into an importable module (`model/zoo.py`). A test now checks this.
+- Very small probabilities show as "<0.1%" rather than a misleading "0%".
+
 ## 10. Exercises
 
 1. Open the browser dev tools, Network tab. Open a case, close it, open it
@@ -218,8 +273,11 @@ Without Docker (needs Node.js 22): `cd frontend; npm install; npm run dev`.
 3. Log in as the analyst and open Rules, then as the admin. What changes? Then,
    as the analyst, send `PUT /api/v1/rules/1` from `/docs`. What does the API say?
 4. Add a "State" column to the customers table. Which files change? (types, page.)
-5. Add keyboard shortcuts to the drawer: `F` for fraud, `L` for legit, but not
-   while typing in the notes box.
+5. Open the review queue, click a category chip, then a reason chip. Watch the
+   URL and the Network tab. Which requests are sent, and why do the counts on the
+   chips you did not click change?
+6. Open a case, expand "Compare all models". Find a case where two models
+   disagree (one Hold, one Pass). Which features explain it?
 
 ## 11. Interview questions you can now answer
 
@@ -236,6 +294,11 @@ Without Docker (needs Node.js 22): `cd frontend; npm install; npm run dev`.
 - *How did you make the UI accessible?* Labels, focus, keyboard, status never by
   colour alone, reduced motion.
 - *How did you make it fast?* Code splitting, keeping old pages visible while
-  the next loads, debounced search, server-side pagination (25 rows per request,
-  never the whole table).
+  the next loads, debounced search, server-side pagination (50 rows per request,
+  never the whole table), comparison loaded only when opened.
+- *How would you design faceted search?* Section 9b: counts per facet that
+  ignore their own filter, filters in the URL.
+- *Why keep several models in production if only one decides?* Second opinion
+  for analysts, a ready challenger for the next retrain, and a way to see
+  disagreement (uncertainty).
 - *Why are filters in the URL?* Refresh-safe, shareable, and the back button works.

@@ -1,30 +1,56 @@
-import { X } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { useDecide, useReturn, useReviewCase } from "../api/hooks";
+import { useDecide, useReturn, useReturnComparison, useReviewCase } from "../api/hooks";
 import type { Decision, ReviewCase } from "../api/types";
 import { describeAction, formatDate, formatDateTime, formatMoney, formatPercent, humanize, readableReason } from "../lib/format";
-import { ErrorState } from "./states";
 import { cx } from "../lib/cx";
+import { isTyping } from "../lib/keys";
+import { ModelComparisonTable } from "./ModelComparison";
+import { ErrorState } from "./states";
 import { Button, DecisionChip } from "./ui";
+
+const AUTO_NEXT_KEY = "returnguard.autoNext";
+
+interface DrawerProps {
+  caseId: number | null;
+  /** The cases above and below in the current list, for n / p and auto-advance. */
+  nextCaseId?: number | null;
+  prevCaseId?: number | null;
+  onOpen?: (caseId: number) => void;
+  onClose: () => void;
+}
 
 /**
  * The case side panel. It slides over the right of the queue instead of opening a
  * new page, so the analyst keeps their place in the list. Esc closes it.
  */
-export function CaseDrawer({ caseId, onClose }: { caseId: number | null; onClose: () => void }) {
+export function CaseDrawer({ caseId, nextCaseId = null, prevCaseId = null, onOpen, onClose }: DrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const reviewCase = useReviewCase(caseId);
+  const [autoNext, setAutoNext] = useState(() => localStorage.getItem(AUTO_NEXT_KEY) !== "off");
 
   useEffect(() => {
     if (caseId === null) return;
     panelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "n" && nextCaseId !== null) onOpen?.(nextCaseId);
+      if (e.key === "p" && prevCaseId !== null) onOpen?.(prevCaseId);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [caseId, onClose]);
+  }, [caseId, nextCaseId, prevCaseId, onOpen, onClose]);
+
+  function toggleAutoNext(value: boolean) {
+    setAutoNext(value);
+    localStorage.setItem(AUTO_NEXT_KEY, value ? "on" : "off");
+  }
+
+  function afterDecision() {
+    if (autoNext && nextCaseId !== null) onOpen?.(nextCaseId);
+  }
 
   if (caseId === null) return null;
 
@@ -40,21 +66,67 @@ export function CaseDrawer({ caseId, onClose }: { caseId: number | null; onClose
         <h2 id="case-title" className="font-semibold">
           Case <span className="num">{caseId}</span>
         </h2>
-        <Button variant="ghost" aria-label="Close case" onClick={onClose} className="px-2">
-          <X size={16} strokeWidth={1.75} />
-        </Button>
+        <div className="flex items-center gap-1">
+          {onOpen && (
+            <>
+              <Button
+                variant="ghost"
+                aria-label="Previous case (p)"
+                title="Previous case (p)"
+                disabled={prevCaseId === null}
+                onClick={() => prevCaseId !== null && onOpen(prevCaseId)}
+                className="px-2"
+              >
+                <ChevronUp size={16} strokeWidth={1.75} />
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label="Next case (n)"
+                title="Next case (n)"
+                disabled={nextCaseId === null}
+                onClick={() => nextCaseId !== null && onOpen(nextCaseId)}
+                className="px-2"
+              >
+                <ChevronDown size={16} strokeWidth={1.75} />
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" aria-label="Close case (Esc)" title="Close (Esc)" onClick={onClose} className="px-2">
+            <X size={16} strokeWidth={1.75} />
+          </Button>
+        </div>
       </div>
       {reviewCase.isPending && <DrawerSkeleton />}
       {reviewCase.isError && <ErrorState error={reviewCase.error} onRetry={() => void reviewCase.refetch()} />}
-      {reviewCase.data && <CaseBody key={reviewCase.data.id} c={reviewCase.data} />}
+      {reviewCase.data && (
+        <CaseBody
+          key={reviewCase.data.id}
+          c={reviewCase.data}
+          autoNext={onOpen ? autoNext : undefined}
+          onAutoNext={toggleAutoNext}
+          onDecided={afterDecision}
+        />
+      )}
     </div>
   );
 }
 
 const BAND_TEXT = { high: "text-high", medium: "text-medium", low: "text-low" } as const;
 
-function CaseBody({ c }: { c: ReviewCase }) {
+function CaseBody({
+  c,
+  autoNext,
+  onAutoNext,
+  onDecided,
+}: {
+  c: ReviewCase;
+  autoNext?: boolean;
+  onAutoNext: (value: boolean) => void;
+  onDecided: () => void;
+}) {
   const detail = useReturn(c.return_id);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const comparison = useReturnComparison(c.return_id, compareOpen);
   const latest = detail.data?.scores.at(-1);
   const bandWord = { high: "High risk", medium: "Medium risk", low: "Low risk" }[c.band];
 
@@ -138,6 +210,20 @@ function CaseBody({ c }: { c: ReviewCase }) {
           </dl>
         </section>
 
+        <details
+          className="border-b border-line px-5 py-4"
+          onToggle={(e) => setCompareOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="cursor-pointer text-[13px] font-medium text-ink-2 select-none hover:text-ink">
+            Compare all models on this return
+          </summary>
+          <div className="mt-3">
+            {comparison.isPending && <div className="skeleton h-24 w-full" aria-hidden="true" />}
+            {comparison.isError && <ErrorState error={comparison.error} onRetry={() => void comparison.refetch()} />}
+            {comparison.data && <ModelComparisonTable data={comparison.data} compact />}
+          </div>
+        </details>
+
         {detail.data?.features && (
           <details className="group px-5 py-4">
             <summary className="cursor-pointer text-[13px] font-medium text-ink-2 select-none hover:text-ink">
@@ -162,16 +248,44 @@ function CaseBody({ c }: { c: ReviewCase }) {
         )}
       </div>
 
-      <DecisionPanel c={c} />
+      <DecisionPanel c={c} autoNext={autoNext} onAutoNext={onAutoNext} onDecided={onDecided} />
     </>
   );
 }
 
-function DecisionPanel({ c }: { c: ReviewCase }) {
+function DecisionPanel({
+  c,
+  autoNext,
+  onAutoNext,
+  onDecided,
+}: {
+  c: ReviewCase;
+  autoNext?: boolean;
+  onAutoNext: (value: boolean) => void;
+  onDecided: () => void;
+}) {
   const decide = useDecide();
   const [notes, setNotes] = useState("");
+  const isOpen = c.status === "open";
 
-  if (c.status === "decided") {
+  // f = fraud, l = legit, unless the analyst is typing a note.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || decide.isPending) return;
+      if (e.key === "f" || e.key === "l") {
+        e.preventDefault();
+        decide.mutate(
+          { caseId: c.id, decision: e.key === "f" ? "fraud" : "legit", notes },
+          { onSuccess: onDecided },
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, c.id, notes, decide, onDecided]);
+
+  if (!isOpen) {
     return (
       <footer className="shrink-0 border-t border-line bg-page px-5 py-4 text-[13px]">
         <div className="flex items-center gap-2">
@@ -186,7 +300,8 @@ function DecisionPanel({ c }: { c: ReviewCase }) {
     );
   }
 
-  const submit = (decision: Decision) => decide.mutate({ caseId: c.id, decision, notes });
+  const submit = (decision: Decision) =>
+    decide.mutate({ caseId: c.id, decision, notes }, { onSuccess: onDecided });
 
   return (
     <footer className="shrink-0 border-t border-line bg-page px-5 py-4">
@@ -209,12 +324,23 @@ function DecisionPanel({ c }: { c: ReviewCase }) {
       )}
       <div className="mt-3 flex gap-2">
         <Button variant="danger" className="flex-1" disabled={decide.isPending} onClick={() => submit("fraud")}>
-          Fraud: refuse refund
+          Fraud: refuse refund <kbd className="num ml-1 text-[11px] opacity-70">f</kbd>
         </Button>
         <Button variant="primary" className="flex-1" disabled={decide.isPending} onClick={() => submit("legit")}>
-          Legit: approve refund
+          Legit: approve refund <kbd className="num ml-1 text-[11px] opacity-70">l</kbd>
         </Button>
       </div>
+      {autoNext !== undefined && (
+        <label className="mt-2.5 flex items-center gap-2 text-xs text-muted">
+          <input
+            type="checkbox"
+            checked={autoNext}
+            onChange={(e) => onAutoNext(e.target.checked)}
+            className="size-3.5 accent-accent"
+          />
+          Open the next case after deciding
+        </label>
+      )}
     </footer>
   );
 }

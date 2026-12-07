@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { useScore } from "../api/hooks";
-import type { ReturnReason, ScoreResponse } from "../api/types";
+import { useCompareRequest, useScore } from "../api/hooks";
+import type { ReturnReason, ScoreRequest, ScoreResponse } from "../api/types";
+import { ModelComparisonTable } from "../components/ModelComparison";
 import { BandLabel, Button, Field, Input, PageHeader, Panel, Select } from "../components/ui";
 import { describeAction, formatPercent, humanize, readableReason } from "../lib/format";
 
@@ -10,6 +11,7 @@ const REASONS: ReturnReason[] = ["changed_mind", "size_issue", "defective", "not
 /** Calls POST /score/return the same way a shop's checkout would, to show the API live. */
 export function ScorePage() {
   const score = useScore();
+  const compare = useCompareRequest();
   const [form, setForm] = useState({
     customer_id: "9274",
     order_id: "329dc72939ca5ca51023e9e8b2d4ca78",
@@ -22,19 +24,21 @@ export function ScorePage() {
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  function body(): ScoreRequest {
+    return {
+      customer_id: Number(form.customer_id),
+      order_id: form.order_id.trim(),
+      item_seq: Number(form.item_seq) || 1,
+      reason: form.reason,
+      reason_text: form.reason_text,
+      requested_at: form.requested_at ? `${form.requested_at}:00Z` : null,
+    };
+  }
+
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    score.mutate({
-      dryRun,
-      body: {
-        customer_id: Number(form.customer_id),
-        order_id: form.order_id.trim(),
-        item_seq: Number(form.item_seq) || 1,
-        reason: form.reason,
-        reason_text: form.reason_text,
-        requested_at: form.requested_at ? `${form.requested_at}:00Z` : null,
-      },
-    });
+    compare.reset();
+    score.mutate({ dryRun, body: body() });
   }
 
   return (
@@ -80,19 +84,45 @@ export function ScorePage() {
             <Button type="submit" variant="primary" disabled={score.isPending} className="h-9">
               {score.isPending ? "Scoring..." : "Score this return"}
             </Button>
+            <Button
+              disabled={compare.isPending}
+              onClick={() => compare.mutate(body())}
+              title="Runs every trained model and the rules on this return. Never saves anything."
+            >
+              {compare.isPending ? "Comparing..." : "Compare all models"}
+            </Button>
           </form>
         </Panel>
 
-        <Panel className="min-h-[200px] p-5">
-          {score.isIdle && <p className="text-[13px] text-muted">The score, the action and the reasons appear here.</p>}
-          {score.isError && (
-            <div role="alert">
-              <p className="font-medium text-high">The API refused this request</p>
-              <p className="mt-1 text-[13px]">{score.error.message}</p>
-            </div>
+        <div className="flex flex-col gap-6">
+          <Panel className="min-h-[200px] p-5">
+            {score.isIdle && (
+              <p className="text-[13px] text-muted">The score, the action and the reasons appear here.</p>
+            )}
+            {score.isError && (
+              <div role="alert">
+                <p className="font-medium text-high">The API refused this request</p>
+                <p className="mt-1 text-[13px]">{score.error.message}</p>
+              </div>
+            )}
+            {score.data && <Result r={score.data} />}
+          </Panel>
+          {(compare.data || compare.isError || compare.isPending) && (
+            <Panel className="p-5">
+              <h2 className="mb-1 font-medium">What would each model say?</h2>
+              <p className="mb-4 text-xs text-muted">
+                Every model from the training race, plus the rule baseline, on the same return. Nothing is saved.
+              </p>
+              {compare.isPending && <div className="skeleton h-40 w-full" aria-hidden="true" />}
+              {compare.isError && (
+                <p role="alert" className="text-[13px] text-high">
+                  {compare.error.message}
+                </p>
+              )}
+              {compare.data && <ModelComparisonTable data={compare.data} />}
+            </Panel>
           )}
-          {score.data && <Result r={score.data} />}
-        </Panel>
+        </div>
       </div>
     </>
   );
@@ -128,7 +158,7 @@ function Result({ r }: { r: ScoreResponse }) {
           {r.dry_run ? (
             "No (dry run)"
           ) : r.review_case_id ? (
-            <Link to={`/?case=${r.review_case_id}`} className="text-accent hover:underline">
+            <Link to={`/queue?case=${r.review_case_id}`} className="text-accent hover:underline">
               Yes, held as case {r.review_case_id}
             </Link>
           ) : (

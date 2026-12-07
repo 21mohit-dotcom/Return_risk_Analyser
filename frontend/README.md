@@ -14,7 +14,7 @@ docker compose up --build        # from the repo root; starts db, redis, api and
 ```
 
 Open http://localhost:5173 and log in as `analyst@returnguard.dev` / `analyst-demo-pass`
-(or `admin@returnguard.dev` / `admin-demo-pass` to edit rules). If the queue is empty,
+(or `admin@returnguard.dev` / `admin-demo-pass` for the admin console and rule editing). If the queue is empty,
 run the one-time demo setup from the root README.
 
 Without Docker (needs Node.js 22 and the API on port 8000):
@@ -48,7 +48,7 @@ installing a component library.
 src/
   api/          client.ts (fetch + token + errors), hooks.ts (one TanStack Query hook per endpoint), types.ts
   auth/         AuthContext.tsx (who is logged in)
-  components/   Layout, CaseDrawer, Pagination, loading/empty/error states, ui.tsx
-  lib/          formatting (R$, dates), chart colours
+  components/   Layout, CaseDrawer, FacetBar, ModelComparison, PatternCharts, Pagination, loading/empty/error states, ui.tsx
+  lib/          formatting (R$, dates), chart colours, keys.ts (is the user typing?)
   pages/        one file per screen
 ```
