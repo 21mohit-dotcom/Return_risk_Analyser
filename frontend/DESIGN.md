@@ -37,14 +37,16 @@ move on". Everything else (customers, charts, rules) supports that job.
 
 | Screen | Task | Layout |
 |---|---|---|
-| Review queue (home) | Clear held returns | One hero line (cases waiting, money held), then the queue table sorted by score; a side drawer for the case so the analyst never loses their place in the list |
+| Admin console (admin home) | Is the system healthy, is the team keeping up | Dark header with an ADMIN badge so the role is obvious at a glance; one system strip (API, DB, Redis, latency), the backlog as the lead block, then decisions per day, team table, rules and model versions |
+| Review queue (analyst home, `/queue`) | Clear held returns | One hero line (cases waiting, money held), clickable facet chips with counts (category, stated reason, score range), then the queue table; a side drawer for the case so the analyst never loses their place. Keyboard first: `j`/`k`, `Enter`, `n`/`p`, `f`/`l`, `/` |
 | Customers | Find a customer, see their pattern | Search + table, then a detail page with flags and the full return history |
-| Analytics | Is fraud rising, where is it | Each chart answers one question, written as its title |
+| Analytics | Is fraud rising, where is it | Each chart answers one question, written as its title. Risk patterns: category x reason heatmap (one teal ramp, light to dark, blank when under 5 scored), score histogram in band colours, return speed, small multiples per category instead of one tangled line chart |
 | Rules | Tune the fallback rules | Plain table with inline edit (admins only) |
 | Try a score | See the API work live | A form on the left, the result on the right |
 
-A slim top bar instead of a left sidebar: there are only five screens, and the
-width goes to the table.
+A slim top bar instead of a left sidebar: there are only six screens, and the
+width goes to the table. Model comparison is a table with one bar per model and a
+tick at that model's threshold, never a row of model cards.
 
 ## Copy
 

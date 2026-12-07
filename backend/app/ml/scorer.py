@@ -104,6 +104,13 @@ class ReturnScorer:
         return self.model is not None
 
     @property
+    def family(self) -> str | None:
+        """The production model's family (e.g. CatBoost), None when the rules score."""
+        if self.model is None:
+            return None
+        return str(self.model.metadata.get("model_family", "")) or None
+
+    @property
     def threshold(self) -> float | None:
         return self.model.threshold if self.model is not None else None
 

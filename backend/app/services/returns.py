@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
+from returnguard_ml.model.dataset import MODEL_FEATURES
 from sqlalchemy import Select, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.ml.compare import ModelComparison, ordered
 from app.models import OrderItem, Product, Return, ReviewCase, RiskScore
+from app.schemas.compare import Comparison
 from app.schemas.returns import ReturnDetail, ReturnSummary, RiskScoreOut
 from app.services.errors import NotFoundError
 
@@ -107,3 +111,31 @@ def return_detail(db: Session, return_id: int) -> ReturnDetail:
         review_case_id=case.id if case else None,
         review_decision=case.decision if case else None,
     )
+
+
+def compare_return(
+    db: Session, comparison: ModelComparison, production_family: str | None, return_id: int
+) -> Comparison:
+    """Every saved model's opinion of a return, from the exact features its latest
+    score used (the snapshot saved with each score)."""
+    features = db.scalar(
+        select(RiskScore.features)
+        .where(RiskScore.return_id == return_id)
+        .order_by(RiskScore.scored_at.desc(), RiskScore.id.desc())
+        .limit(1)
+    )
+    if features is None:
+        if db.get(Return, return_id) is None:
+            raise NotFoundError(f"Return {return_id} not found.")
+        return Comparison(return_id=return_id, opinions=[], note="This return was never scored.")
+    frame = pd.DataFrame([features], columns=MODEL_FEATURES)
+    opinions = comparison.opinions(frame, production_family)
+    note = None
+    if not opinions:
+        note = "No comparison models found. Run the setup again to train them."
+    else:
+        note = (
+            "The rule baseline needs the customer's full history at that moment; "
+            "compare it on the Try a score page."
+        )
+    return Comparison(return_id=return_id, opinions=ordered(opinions), note=note)

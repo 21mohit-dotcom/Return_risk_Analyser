@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.ml.cache import HistoryCache
+from app.ml.compare import ModelComparison
 from app.ml.scorer import ReturnScorer
 from app.models import User
 
@@ -39,7 +40,13 @@ def get_cache(request: Request) -> HistoryCache:
     return cache
 
 
+def get_comparison(request: Request) -> ModelComparison:
+    comparison: ModelComparison = request.app.state.comparison
+    return comparison
+
+
 Scorer = Annotated[ReturnScorer, Depends(get_scorer)]
+Comparison = Annotated[ModelComparison, Depends(get_comparison)]
 Cache = Annotated[HistoryCache, Depends(get_cache)]
 
 _UNAUTHORIZED = HTTPException(

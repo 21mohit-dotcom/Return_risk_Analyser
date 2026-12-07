@@ -27,9 +27,14 @@ import numpy as np
 import optuna
 import pandas as pd
 import xgboost as xgb
+from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from returnguard_ml.model.dataset import CATEGORICAL_FEATURES, MODEL_FEATURES
+from returnguard_ml.model.dataset import CATEGORICAL_FEATURES, MODEL_FEATURES, NUMERIC_FEATURES
 
 EARLY_STOPPING_ROUNDS = 200
 MAX_TREES = 3000
@@ -68,6 +73,9 @@ class Candidate(ABC):
     def final_params(self, params: dict[str, Any], n_trees: int | None) -> dict[str, Any]:
         """Settings for the final refit (no early stopping): fix the number of trees."""
         return params if n_trees is None else {**params, "n_estimators": n_trees}
+
+
+LOGISTIC = "Logistic regression"
 
 
 # --------------------------------------------------------------------------------------
@@ -265,3 +273,53 @@ CANDIDATES: tuple[type[Candidate], ...] = (
     XGBoostCandidate,
     CatBoostCandidate,
 )
+
+
+# --------------------------------------------------------------------------------------
+# Reference model: logistic regression (compared, never chosen)
+# --------------------------------------------------------------------------------------
+
+
+def _logistic_x(df: pd.DataFrame) -> pd.DataFrame:
+    x = df[MODEL_FEATURES]
+    return x.assign(**{c: x[c].astype(object) for c in CATEGORICAL_FEATURES})
+
+
+def fit_logistic(train: pd.DataFrame, seed: int) -> Pipeline:
+    """A linear model: the honest 'simple ML' baseline between rules and trees."""
+    cats = list(CATEGORICAL_FEATURES)
+    num_pipe = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())
+    cat_pipe = make_pipeline(
+        SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")
+    )
+    prep = ColumnTransformer([("num", num_pipe, NUMERIC_FEATURES), ("cat", cat_pipe, cats)])
+    model = Pipeline([("prep", prep), ("lr", LogisticRegression(max_iter=2000, random_state=seed))])
+    model.fit(_logistic_x(train), train["is_fraud"].to_numpy(dtype=int))
+    return model
+
+
+def predict_logistic(model: Pipeline, df: pd.DataFrame) -> np.ndarray:
+    return np.asarray(model.predict_proba(_logistic_x(df))[:, 1])
+
+
+class LogisticReference(Candidate):
+    """The trained logistic regression behind the Candidate interface, so it can be
+    saved like the others and compared in the dashboard. It is never tuned or chosen."""
+
+    name = LOGISTIC
+
+    def __init__(self, pipeline: Pipeline, seed: int) -> None:
+        super().__init__(seed)
+        self.model = pipeline
+
+    def suggest(self, trial: optuna.Trial) -> dict[str, Any]:
+        raise NotImplementedError("logistic regression is a reference, not tuned")
+
+    def fit(self, train: pd.DataFrame, valid: pd.DataFrame | None, params: dict[str, Any]) -> None:
+        self.model = fit_logistic(train, self.seed)
+
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        return predict_logistic(self.model, df)
+
+    def contributions(self, df: pd.DataFrame) -> np.ndarray:
+        raise NotImplementedError("no SHAP reasons for the logistic reference")

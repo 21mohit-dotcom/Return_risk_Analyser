@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy import text
 
 from app.db.session import engine
 from app.ml.cache import HistoryCache
+from app.ml.compare import ModelComparison
 from app.ml.scorer import ReturnScorer, ScoreResult
 from tests.conftest import API_KEY, login, make_client
 
@@ -208,6 +210,60 @@ def test_high_risk_return_goes_through_review(seeded_db: Any, fake_cache: Histor
         assert client.get("/api/v1/review-cases/999999", headers=analyst).status_code == 404
 
 
+def test_queue_filters_counts_and_admin_activity(seeded_db: Any, fake_cache: HistoryCache) -> None:
+    with make_client(FixedScorer("high", 90), fake_cache) as client:
+        analyst, admin = login(client), login(client, "admin")
+        items = free_items(3)
+        cases = [
+            client.post(SCORE, json=body_for(i, reason=r), headers=analyst).json()
+            for i, r in zip(items, ["size_issue", "size_issue", "defective"], strict=True)
+        ]
+        base = "/api/v1/review-queue"
+
+        sized = client.get(f"{base}?reason=size_issue", headers=analyst).json()
+        assert sized["total"] == 2 and {c["reason"] for c in sized["items"]} == {"size_issue"}
+        by_id = client.get(f"{base}?q={items[2][0]}", headers=analyst).json()
+        assert cases[2]["review_case_id"] in [c["id"] for c in by_id["items"]]
+        assert client.get(f"{base}?min_score=91", headers=analyst).json()["total"] == 0
+        assert client.get(f"{base}?max_score=90&min_score=90", headers=analyst).json()["total"] == 3
+        day = items[0][3].date() + timedelta(days=1)
+        dated = client.get(
+            f"{base}?requested_from={day}&requested_to={day}", headers=analyst
+        ).json()
+        assert dated["total"] >= 1
+        assert client.get(f"{base}?reason=nonsense", headers=analyst).status_code == 422
+        newest = client.get(f"{base}?sort=-requested", headers=analyst).json()["items"]
+        dates = [c["requested_at"] for c in newest]
+        assert dates == sorted(dates, reverse=True)
+
+        counts = client.get(f"{base}/counts?reason=size_issue", headers=analyst).json()
+        assert counts["cases"] == 2
+        # A split ignores its own filter: every reason is still listed with its count.
+        assert {f["key"]: f["cases"] for f in counts["by_reason"]} == {
+            "size_issue": 2,
+            "defective": 1,
+        }
+        assert sum(f["cases"] for f in counts["by_category"]) == 2
+        assert counts["by_score"] == [
+            {"key": "90-100", "cases": 2, "refund_amount": counts["refund_amount"]}
+        ]
+
+        client.post(
+            f"/api/v1/review-cases/{cases[0]['review_case_id']}/decision",
+            json={"decision": "fraud"},
+            headers=analyst,
+        )
+        assert client.get("/api/v1/admin/activity", headers=analyst).status_code == 403
+        activity = client.get("/api/v1/admin/activity", headers=admin).json()
+        me = next(a for a in activity["analysts"] if a["role"] == "analyst")
+        assert (me["decided"], me["fraud"], me["legit"]) == (1, 1, 0)
+        assert sum(d["fraud"] for d in activity["decisions_by_day"]) == 1
+        assert activity["open_cases"] == 2
+        stats = client.get("/api/v1/admin/scoring", headers=admin).json()
+        assert stats["api_scores"] == 3 and stats["latency_p95_ms"] is not None
+        assert stats["versions"][0]["model_version"] == "fixed-v1"
+
+
 def test_low_risk_return_is_approved_without_a_case(
     seeded_db: Any, fake_cache: HistoryCache
 ) -> None:
@@ -217,6 +273,52 @@ def test_low_risk_return_is_approved_without_a_case(
         assert out["review_case_id"] is None
         ret = client.get(f"/api/v1/returns/{out['return_id']}", headers=login(client)).json()
         assert ret["status"] == "approved"
+
+
+def test_compare_models_on_a_return_and_a_request(
+    seeded_db: Any,
+    model_scorer: ReturnScorer,
+    tiny_model: Any,
+    fake_cache: HistoryCache,
+    tmp_path: Any,
+) -> None:
+    # Two saved models: the production family and a "challenger" with a lower threshold.
+    tiny_model.save(tmp_path / "catboost.joblib")
+    challenger = copy.copy(tiny_model)
+    challenger.metadata = {"model_family": "Challenger", "test_pr_auc": 0.5}
+    challenger.threshold = 0.01
+    challenger.save(tmp_path / "challenger.joblib")
+    (tmp_path / "broken.joblib").write_text("not a model")
+    comparison = ModelComparison(tmp_path, 0.5)
+
+    with make_client(model_scorer, fake_cache, comparison) as client:
+        headers = login(client)
+        item = free_items()[0]
+        out = client.post("/api/v1/score/compare", json=body_for(item), headers=headers)
+        assert out.status_code == 200, out.text
+        opinions = out.json()["opinions"]
+        assert opinions[0]["model"] == "CatBoost" and opinions[0]["is_production"]
+        assert {o["model"] for o in opinions} == {"CatBoost", "Challenger", "Rule baseline"}
+        assert next(o for o in opinions if o["model"] == "Challenger")["would_hold"]
+        # The comparison saved nothing: the item can still be scored for real.
+        scored = client.post(SCORE, json=body_for(item), headers=headers).json()
+        same = next(o for o in opinions if o["model"] == "CatBoost")
+        assert scored["fraud_probability"] == same["fraud_probability"]
+
+        stored = client.get(f"/api/v1/returns/{scored['return_id']}/compare", headers=headers)
+        assert {o["model"] for o in stored.json()["opinions"]} == {"CatBoost", "Challenger"}
+        assert stored.json()["opinions"][0]["fraud_probability"] == same["fraud_probability"]
+        assert client.get("/api/v1/returns/999999/compare", headers=headers).status_code == 404
+        assert (
+            client.post("/api/v1/score/compare", json=body_for(item), headers=KEY).status_code
+            == 401
+        )
+
+    with make_client(model_scorer, fake_cache) as client:  # no comparison models at all
+        empty = client.get(
+            f"/api/v1/returns/{scored['return_id']}/compare", headers=login(client)
+        ).json()
+        assert empty["opinions"] == [] and "setup" in empty["note"]
 
 
 # ---------------------------------------------------------------- lookups
@@ -262,6 +364,23 @@ def test_analytics(api: TestClient) -> None:
     assert all("2017-05-29" <= p["period"] < "2017-09-01" for p in window)
     cats = api.get("/api/v1/analytics/categories", headers=headers).json()
     assert sum(c["returns"] for c in cats) == summary["total_returns"]
+    one = api.get(
+        f"/api/v1/analytics/trends?granularity=month&category={cats[0]['category_group']}",
+        headers=headers,
+    ).json()
+    assert sum(p["returns"] for p in one) == cats[0]["returns"]
+
+    for path in ("reasons", "return-speed"):
+        groups = api.get(f"/api/v1/analytics/{path}", headers=headers).json()
+        assert sum(g["returns"] for g in groups) == summary["total_returns"]
+        assert sum(g["scored"] for g in groups) == summary["scored_returns"]
+    speed = [g["key"] for g in api.get("/api/v1/analytics/return-speed", headers=headers).json()]
+    assert speed == sorted(speed, key=lambda k: int(k.split("-")[0].rstrip("+ days")))
+    buckets = api.get("/api/v1/analytics/score-distribution", headers=headers).json()
+    assert len(buckets) == 10 and buckets[-1] == buckets[-1] | {"start": 90, "end": 100}
+    assert sum(b["returns"] for b in buckets) == summary["scored_returns"]
+    grid = api.get("/api/v1/analytics/category-reasons", headers=headers).json()
+    assert sum(c["returns"] for c in grid) == summary["total_returns"]
 
 
 def test_flagged_csv_export(seeded_db: Any, fake_cache: HistoryCache) -> None:

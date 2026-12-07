@@ -35,3 +35,32 @@ class CategoryStat(BaseModel):
     high_risk_rate: float | None
     avg_score: float | None
     refund_amount: float
+
+
+class GroupStat(BaseModel):
+    """Returns grouped by one property (stated reason, how fast it came back, ...)."""
+
+    key: str
+    returns: int
+    scored: int
+    high_risk: int
+    high_risk_rate: float | None
+    avg_score: float | None
+    refund_amount: float
+
+
+class ScoreBucket(BaseModel):
+    start: int = Field(description="Lowest score in the bucket (0, 10, ... 90)")
+    end: int = Field(description="Highest score in the bucket (9, 19, ... 100)")
+    returns: int
+
+
+class CategoryReasonCell(BaseModel):
+    """One cell of the category x stated reason grid."""
+
+    category_group: str
+    reason: str
+    returns: int
+    scored: int
+    high_risk: int
+    high_risk_rate: float | None

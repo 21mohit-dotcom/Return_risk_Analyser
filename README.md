@@ -136,6 +136,30 @@ history, score trend, CSV export of high-risk customers), analytics (each chart
 answers one question), fallback rules (admins can edit weights) and a "try a
 score" form that calls the live scoring API.
 
+**Built for working through hundreds of cases, not paging through them:** the
+queue shows 50 rows at a time (25/50/100), and one click on a category, stated
+reason or score range chip narrows it, with a count on every chip. Search by
+customer name or id, date range, sort by score, refund or date, and everything
+lives in the URL. Keyboard: `j`/`k` move, `Enter` opens, `n`/`p` next or previous
+case inside the drawer, `f`/`l` decide, `/` searches. With "auto-next" on, a
+decision opens the next case straight away.
+
+**Pattern charts:** a category x stated reason heatmap (hold rate), score
+distribution, how fast returns are requested after delivery, hold rate by reason,
+and each category's trend in small multiples.
+
+**Model comparison:** every model from the Phase 2 race is saved to
+`models/compare/`. The case drawer and Try a score show each model's fraud
+probability side by side with its own threshold. Only the production model
+decides; the others are a second opinion.
+
+![Admin console: system health, backlog, decisions per day and team activity](docs/images/dashboard-admin-console.png)
+
+**Admins get their own console** (dark header, ADMIN badge): API and database
+health, live p50/p95 latency, the open backlog, decisions per day, what each
+analyst decided, the fallback rules and model versions, and a labels CSV export.
+Analysts land straight on the review queue.
+
 React 19 + TypeScript + Vite, TanStack Query for server data, Tailwind CSS v4,
 Recharts. Design decisions and the AI-look self-check: [`frontend/DESIGN.md`](frontend/DESIGN.md).
 Beginner walkthrough: [`docs/learning/phase-4-dashboard.md`](docs/learning/phase-4-dashboard.md).

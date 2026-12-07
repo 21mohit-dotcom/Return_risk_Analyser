@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useCategories, useSummary, useTrends } from "../api/hooks";
+import {
+  CategoryReasonHeatmap,
+  CategoryTrends,
+  ReasonTable,
+  ReturnSpeedChart,
+  ScoreDistribution,
+} from "../components/PatternCharts";
 import { ErrorState } from "../components/states";
 import { row, td, tdNum, th, thNum } from "../components/table";
 import { PageHeader, Panel, Select } from "../components/ui";
@@ -11,6 +18,8 @@ type Granularity = "week" | "month";
 
 export function AnalyticsPage() {
   const summary = useSummary();
+  const categories = useCategories();
+  const categoryNames = (categories.data ?? []).map((c) => c.category_group);
   const s = summary.data;
 
   return (
@@ -37,6 +46,21 @@ export function AnalyticsPage() {
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
         <TrendPanel />
         <CategoryPanel />
+      </div>
+
+      <h2 className="mt-10 mb-1 text-base font-semibold">Risk patterns</h2>
+      <p className="mb-4 text-[13px] text-muted">
+        Where risk concentrates, so you know which slices of the review queue to work first.
+      </p>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="lg:col-span-2">
+          <CategoryReasonHeatmap />
+        </div>
+        <ScoreDistribution />
+        <ReturnSpeedChart />
+        <ReasonTable />
+        <CategoryRefunds />
+        <CategoryTrends categories={categoryNames} />
       </div>
 
       {s && (
@@ -176,6 +200,41 @@ function CategoryPanel() {
           </tbody>
         </table>
       )}
+    </Panel>
+  );
+}
+
+function CategoryRefunds() {
+  const categories = useCategories();
+  const rows = [...(categories.data ?? [])].sort((a, b) => b.refund_amount - a.refund_amount);
+  const data = rows.map((c) => ({ name: humanize(c.category_group), refunds: c.refund_amount }));
+  return (
+    <Panel>
+      <div className="px-5 pt-5 pb-3">
+        <h3 className="font-medium">Where does the refund money go?</h3>
+        <p className="mt-0.5 text-xs text-muted">Total refunds asked for, per category, all returns.</p>
+      </div>
+      <div className="h-[240px] px-3 pb-4">
+        {categories.isPending ? (
+          <div className="skeleton h-full w-full" aria-hidden="true" />
+        ) : (
+          <ResponsiveContainer>
+            <BarChart data={data} layout="vertical" margin={{ top: 0, right: 64, bottom: 0, left: 8 }}>
+              <XAxis type="number" hide />
+              <YAxis type="category" dataKey="name" tick={{ ...CHART.tick, fontFamily: "IBM Plex Sans, sans-serif", fontSize: 12 }} tickLine={false} axisLine={false} width={84} />
+              <Tooltip contentStyle={CHART.tooltip} cursor={{ fill: "#efefec" }} formatter={(v) => [formatMoneyRound(Number(v)), "Refunds"]} />
+              <Bar
+                dataKey="refunds"
+                fill={CHART.accent}
+                radius={[0, 3, 3, 0]}
+                barSize={18}
+                isAnimationActive={false}
+                label={{ position: "right", fontSize: 11, fill: "#45453f", formatter: (v: unknown) => formatMoneyRound(Number(v)) }}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </div>
     </Panel>
   );
 }

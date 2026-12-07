@@ -188,3 +188,105 @@ export interface ScoreResponse {
   latency_ms: number;
   dry_run: boolean;
 }
+
+export interface QueueFacet {
+  key: string;
+  cases: number;
+  refund_amount: number;
+}
+
+export interface QueueCounts {
+  cases: number;
+  refund_amount: number;
+  by_category: QueueFacet[];
+  by_reason: QueueFacet[];
+  by_score: QueueFacet[];
+}
+
+export interface GroupStat {
+  key: string;
+  returns: number;
+  scored: number;
+  high_risk: number;
+  high_risk_rate: number | null;
+  avg_score: number | null;
+  refund_amount: number;
+}
+
+export interface ScoreBucket {
+  start: number;
+  end: number;
+  returns: number;
+}
+
+export interface CategoryReasonCell {
+  category_group: string;
+  reason: string;
+  returns: number;
+  scored: number;
+  high_risk: number;
+  high_risk_rate: number | null;
+}
+
+export interface ModelOpinion {
+  model: string;
+  fraud_probability: number | null;
+  score: number;
+  band: Band;
+  would_hold: boolean;
+  threshold: number | null;
+  test_pr_auc: number | null;
+  is_production: boolean;
+}
+
+export interface Comparison {
+  return_id: number | null;
+  opinions: ModelOpinion[];
+  note: string | null;
+}
+
+export interface AnalystActivity {
+  user_id: number;
+  email: string;
+  full_name: string;
+  role: Role;
+  is_active: boolean;
+  decided: number;
+  fraud: number;
+  legit: number;
+  last_decided_at: string | null;
+}
+
+export interface Activity {
+  analysts: AnalystActivity[];
+  decisions_by_day: { day: string; fraud: number; legit: number }[];
+  open_cases: number;
+  oldest_open_case_at: string | null;
+}
+
+export interface ScoringStats {
+  total_scores: number;
+  api_scores: number;
+  batch_scores: number;
+  rules_scores: number;
+  latency_p50_ms: number | null;
+  latency_p95_ms: number | null;
+  versions: { model_version: string; scorer: string; scores: number; last_scored_at: string }[];
+  last_scored_at: string | null;
+}
+
+export interface Readiness {
+  status: "ok" | "error";
+  database: "ok" | "error";
+  redis: "ok" | "error";
+  scorer: "model" | "rules";
+  model_version: string;
+}
+
+export interface LabelRow {
+  return_id: number;
+  is_fraud: boolean;
+  decided_at: string;
+  model_version: string;
+  score: number;
+}

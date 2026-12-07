@@ -22,6 +22,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.logging import configure_logging, request_id_var
 from app.ml.cache import HistoryCache
+from app.ml.compare import ModelComparison
 from app.ml.scorer import ReturnScorer
 from app.services.errors import ServiceError
 
@@ -44,6 +45,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     about a second, scoring with it takes milliseconds.
     """
     app.state.scorer = ReturnScorer.from_path(settings.model_path, settings.medium_band_ratio)
+    app.state.comparison = ModelComparison(
+        settings.compare_dir or settings.model_path.parent / "compare",
+        settings.medium_band_ratio,
+    )
     # Fail fast: if Redis is down, skip the cache at once instead of retrying for
     # seconds (redis-py retries 3 times with backoff by default).
     client = redis.Redis.from_url(

@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # The file `make train` writes. If it is missing, the API still works and scores
     # with the rule baseline instead (and says so in every response).
     model_path: Path = DEFAULT_MODEL_PATH
+    # Every model from the training race, for side-by-side comparison (never decides).
+    # Empty means: the "compare" folder next to model_path.
+    compare_dir: Path | None = None
     # Model scores at or above `threshold` (chosen in training to cost the least R$)
     # are held for review. Scores at or above threshold * this ratio get a medium band.
     medium_band_ratio: float = 0.5

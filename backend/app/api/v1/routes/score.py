@@ -4,11 +4,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Response
 
-from app.api.deps import Cache, DbSession, Scorer, scoring_caller
+from app.api.deps import Cache, Comparison, CurrentUser, DbSession, Scorer, scoring_caller
 from app.db.session import engine
+from app.schemas.compare import Comparison as ComparisonOut
 from app.schemas.score import ScoreRequest, ScoreResponse
 from app.services.customer_features import refresh_customer_features
-from app.services.scoring import score_return
+from app.services.scoring import compare_request, score_return
 
 router = APIRouter(prefix="/score", tags=["scoring"])
 
@@ -61,3 +62,24 @@ def score_return_endpoint(
         background.add_task(_refresh_customer, body.customer_id)
     response.headers["X-Scored-By"] = outcome.response.scorer
     return outcome.response
+
+
+@router.post(
+    "/compare",
+    responses={
+        404: {"description": "Order item not found"},
+        409: {"description": "Item already returned"},
+        422: {"description": "Request is invalid"},
+    },
+)
+def compare_endpoint(
+    body: ScoreRequest,
+    db: DbSession,
+    scorer: Scorer,
+    comparison: Comparison,
+    cache: Cache,
+    _: CurrentUser,
+) -> ComparisonOut:
+    """Score a return with every model and the rule baseline, without saving anything.
+    Shows how much the model choice matters; production always uses one model."""
+    return compare_request(db, scorer, comparison, cache, body)
