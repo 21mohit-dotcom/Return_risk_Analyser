@@ -1,0 +1,33 @@
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { useAuth } from "./auth/AuthContext";
+import { Layout } from "./components/Layout";
+import { CustomersPage } from "./pages/CustomersPage";
+import { LoginPage } from "./pages/LoginPage";
+import { QueuePage } from "./pages/QueuePage";
+import { RulesPage } from "./pages/RulesPage";
+import { ScorePage } from "./pages/ScorePage";
+
+// The two pages with charts load Recharts (a big library) only when first opened,
+// so the login page and the review queue download less.
+const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
+const CustomerPage = lazy(() => import("./pages/CustomerPage").then((m) => ({ default: m.CustomerPage })));
+
+export function App() {
+  const { user, restoring } = useAuth();
+  if (restoring) return null; // a split second while a saved login is checked
+  if (!user) return <LoginPage />;
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<QueuePage />} />
+        <Route path="customers" element={<CustomersPage />} />
+        <Route path="customers/:id" element={<Suspense><CustomerPage /></Suspense>} />
+        <Route path="analytics" element={<Suspense><AnalyticsPage /></Suspense>} />
+        <Route path="rules" element={<RulesPage />} />
+        <Route path="score" element={<ScorePage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

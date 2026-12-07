@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. On Windows, run these from Git Bash or WSL,
 # or copy the command after the colon into PowerShell.
-.PHONY: up down logs migrate test lint fmt data seed train mlflow test-ml demo demo-docker users score bench
+.PHONY: up down logs migrate test lint fmt data seed train mlflow test-ml demo demo-docker users score bench web test-web
 
 up:        ## Start the whole stack (db, redis, migrations, api)
 	docker compose up --build -d
@@ -54,3 +54,9 @@ mlflow:    ## Browse training runs at http://127.0.0.1:5000
 
 test-ml:   ## Lint, type check and test the ml/ project
 	cd ml && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests && uv run pytest --cov
+
+web:       ## Phase 4: run the dashboard without Docker on http://localhost:5173 (needs the API on :8000)
+	cd frontend && npm install && npm run dev
+
+test-web:  ## Phase 4: lint, type check, test and build the dashboard
+	cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build
