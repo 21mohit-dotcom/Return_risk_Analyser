@@ -1,0 +1,70 @@
+# ReturnGuard dashboard: design decisions
+
+Written before any screen was built, so every visual choice is deliberate.
+The tokens live in `src/index.css` (`@theme`).
+
+## Who uses it and for what
+
+A fraud analyst opens the dashboard to clear held returns. The main job is
+"look at the riskiest held return, read why it was held, decide fraud or legit,
+move on". Everything else (customers, charts, rules) supports that job.
+
+## Fonts
+
+- **IBM Plex Sans** for text. Designed for IBM's data tools, slightly narrow, readable at 13 to 14px in dense tables.
+- **IBM Plex Mono** with tabular numbers for scores, money, IDs and dates, so columns of numbers line up.
+- Sizes: 12 (labels), 14 (body), 16 (section titles), 22 (page titles), 40 (the one hero number). Real jumps, not 14/15/16.
+
+## Colour
+
+- Warm grey neutrals (`#f5f5f3` page, white surfaces, `#e1e1dc` borders).
+- One accent: deep teal `#0F766E`. Teal reads as "calm, checked, trusted" which fits a review tool; it is far from the indigo/violet that most generated UIs default to, and it does not clash with the red/amber used for risk.
+- Red, amber and olive green are reserved for the risk bands (high, medium, low) and decisions. They always come with a word or number ("High 87"), never colour alone.
+- Body text `#1b1b19` on white is about 17:1; muted text `#6a6a63` is about 5.3:1 (passes WCAG AA).
+
+## Shape and depth
+
+- One radius: 6px. Chips use 3px.
+- Borders, not shadows. The only shadow is on the case drawer, because it floats above the page.
+- No gradients, no glass, no glow.
+
+## Icons and motion
+
+- One icon set: Lucide, 16px, stroke 1.75. No emoji anywhere.
+- Motion: 150 ms on hover and on the drawer slide. Nothing fades in on load, nothing pulses (the loading skeleton dims slowly, and stops for people who ask for reduced motion).
+
+## Layout per task
+
+| Screen | Task | Layout |
+|---|---|---|
+| Review queue (home) | Clear held returns | One hero line (cases waiting, money held), then the queue table sorted by score; a side drawer for the case so the analyst never loses their place in the list |
+| Customers | Find a customer, see their pattern | Search + table, then a detail page with flags and the full return history |
+| Analytics | Is fraud rising, where is it | Each chart answers one question, written as its title |
+| Rules | Tune the fallback rules | Plain table with inline edit (admins only) |
+| Try a score | See the API work live | A form on the left, the result on the right |
+
+A slim top bar instead of a left sidebar: there are only five screens, and the
+width goes to the table.
+
+## Copy
+
+Domain words (held, refund, inspection, wardrobing). Sentence case. No
+"seamless", "powerful", "unlock". Empty states say what the empty means and what
+to do next.
+
+## Self-check (AI-look checklist from the human-crafted-ui skill)
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Only Inter / Geist / Roboto / system font | No: IBM Plex Sans + Mono |
+| 2 | Purple/indigo gradient or purple button | No: one teal, no gradients |
+| 3 | Centered hero with one CTA | No: the home page is the work queue |
+| 4 | 3 or 4 equal cards with icons | No: one hero number, the rest is a table |
+| 5 | Very round corners, soft shadows | No: 6px, borders |
+| 6 | Emoji as icons | No: Lucide only |
+| 7 | Buzzwords, many em-dashes | No |
+| 8 | Fake or perfect data | No: real Olist customers, long names and blanks shown as they are |
+| 9 | Everything fades, glows, pulses | No |
+| 10 | Missing hover/focus/empty/error states | No: each list has loading, empty and error states |
+
+Score: 0 of 10.

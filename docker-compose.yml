@@ -1,8 +1,9 @@
 # One command to run the whole stack locally:   docker compose up --build
 #
 # Services start in dependency order:
-#   db + redis  ->  (healthy)  ->  migrate (runs once, exits)  ->  api
-# The frontend service is added in Phase 4.
+#   db + redis  ->  (healthy)  ->  migrate (runs once, exits)  ->  api  ->  frontend
+#
+# Dashboard: http://localhost:5173    API docs: http://localhost:8000/docs
 
 name: returnguard
 
@@ -67,6 +68,23 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+  # Phase 4: the analyst dashboard (React + Vite dev server with live reload).
+  frontend:
+    build: ./frontend
+    environment:
+      # Vite forwards /api/* to this address. Inside Docker the API is called "api".
+      API_PROXY_TARGET: http://api:8000
+      # Windows/Mac Docker can miss file-change events on mounted folders; polling fixes it.
+      VITE_POLLING: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src # live reload: edit a page on your laptop, the browser updates
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+    depends_on:
+      - api
 
   # One-shot setup (not started by `docker compose up`). Run it with:
   #   docker compose --profile setup run --rm setup

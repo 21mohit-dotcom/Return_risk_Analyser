@@ -4,7 +4,7 @@
 return request from 0 to 100 for abuse risk, explains *why* with the top reasons,
 and gives fraud analysts a ranked review queue.
 
-> Status: **Phase 3 (scoring API)**. Live demo and architecture diagram arrive in later phases.
+> Status: **Phase 4 (analyst dashboard)**. Live demo and architecture diagram arrive in later phases.
 
 ## The problem
 
@@ -43,6 +43,7 @@ docker compose up --build
 
 Then open:
 
+- http://localhost:5173 (the analyst dashboard, Phase 4)
 - http://localhost:8000/docs (interactive API docs)
 - http://localhost:8000/api/v1/health (liveness)
 - http://localhost:8000/api/v1/health/ready (checks Postgres and Redis, and says whether the model or the rule fallback is scoring)
@@ -121,6 +122,23 @@ docs/       Design notes and learning guides
 | 5 | Deploy and CI/CD | 10 |
 | 6 | MLOps and hardening | 11 |
 | 7 | Launch | 12 |
+
+## Phase 4: the analyst dashboard
+
+![Review queue with a held return open in the side drawer](docs/images/dashboard-review-queue.png)
+
+http://localhost:5173 (starts with `docker compose up`). An analyst logs in, sees
+held returns riskiest first, opens one in a side drawer to read *why* it was
+held (the SHAP reasons, the return's facts and every model input), and marks it
+**fraud** (refuse the refund) or **legit** (approve it). Each decision becomes a
+training label for the Phase 6 retraining job. Other screens: customers (search,
+history, score trend, CSV export of high-risk customers), analytics (each chart
+answers one question), fallback rules (admins can edit weights) and a "try a
+score" form that calls the live scoring API.
+
+React 19 + TypeScript + Vite, TanStack Query for server data, Tailwind CSS v4,
+Recharts. Design decisions and the AI-look self-check: [`frontend/DESIGN.md`](frontend/DESIGN.md).
+Beginner walkthrough: [`docs/learning/phase-4-dashboard.md`](docs/learning/phase-4-dashboard.md).
 
 ## Data disclaimer
 
