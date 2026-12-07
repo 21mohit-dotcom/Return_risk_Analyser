@@ -15,7 +15,7 @@ const ANALYST_LINKS: NavItem[] = [
   { to: "/analytics", label: "Analytics" },
   { to: "/model", label: "Model" },
   { to: "/rules", label: "Rules" },
-  { to: "/score", label: "Try a score" },
+  { to: "/score", label: "Sandbox" },
 ];
 
 // Admins start on their console and manage rules; they can still work the queue.
@@ -26,7 +26,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: "/analytics", label: "Analytics" },
   { to: "/model", label: "Model" },
   { to: "/rules", label: "Rules" },
-  { to: "/score", label: "Try a score" },
+  { to: "/score", label: "Sandbox" },
 ];
 
 export function Layout() {

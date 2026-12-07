@@ -50,7 +50,7 @@ export function AnalyticsPage() {
 
       <h2 className="mt-10 mb-1 text-base font-semibold">Risk patterns</h2>
       <p className="mb-4 text-[13px] text-muted">
-        Where risk concentrates, so you know which slices of the review queue to work first.
+        Hold rate and volume by segment.
       </p>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="lg:col-span-2">
@@ -68,8 +68,7 @@ export function AnalyticsPage() {
           <h2 className="font-medium">Do analysts agree with the model?</h2>
           {s.confirmed_fraud + s.confirmed_legit === 0 ? (
             <p className="mt-2 text-[13px] text-muted">
-              No decisions yet. Open the review queue and mark a few held returns as fraud or legit; the share
-              confirmed as fraud appears here.
+              No analyst decisions recorded yet.
             </p>
           ) : (
             <p className="mt-2 text-[13px] text-ink-2">
@@ -111,8 +110,7 @@ function TrendPanel() {
         <div>
           <h2 className="font-medium">Are high-risk returns rising?</h2>
           <p className="mt-0.5 text-xs text-muted">
-            Returns per {granularity}. Only returns from June 2018 on were scored, so earlier bars have no high-risk
-            part.
+            Returns per {granularity}. Scoring starts June 2018.
           </p>
         </div>
         <label htmlFor="granularity" className="sr-only">

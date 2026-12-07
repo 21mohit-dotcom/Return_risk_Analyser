@@ -166,7 +166,7 @@ function CaseBody({
             </ol>
           )}
           <p className="mt-3 text-xs text-muted">
-            Strongest first. Each reason is a model input that pushed this score up (SHAP values).
+            Top SHAP contributions, strongest first.
           </p>
         </section>
 

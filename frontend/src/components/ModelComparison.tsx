@@ -6,7 +6,7 @@ import { BandLabel } from "./ui";
 /**
  * Every model's view of the same return, one row each, production model first.
  * The bar is the fraud probability; the tick on it is that model's own hold
- * threshold, so you can see at a glance which models would hold the return.
+ * threshold, showing which models would hold the return.
  */
 export function ModelComparisonTable({ data, compact = false }: { data: Comparison; compact?: boolean }) {
   if (data.opinions.length === 0) {
@@ -74,8 +74,7 @@ export function ModelComparisonTable({ data, compact = false }: { data: Comparis
         </tbody>
       </table>
       <p className="mt-2 text-xs text-muted">
-        The black tick is each model's own hold threshold, chosen in training to cost the least money. Only the
-        production model decides; the others show how much the choice of model matters.
+        Tick: each model's hold threshold. Decisions use the production model only.
         {data.note && ` ${data.note}`}
       </p>
     </div>

@@ -1,7 +1,6 @@
-// Charts for the model selection page. Colour rules for this page:
-// the model in focus is the teal accent, every other model is grey, the rule
-// baseline is a dashed grey line. Pushes toward fraud are orange, toward honest
-// are teal. Each chart's title is the question it answers.
+// Charts for the model performance page. Colour rules: the model in focus is the
+// teal accent, every other model is grey, the rule baseline is a dashed grey line.
+// SHAP pushes toward fraud are orange, toward legit are teal.
 import { useState } from "react";
 import {
   CartesianGrid,
@@ -72,7 +71,7 @@ export function PrCurves({ models, initial }: { models: ModelResult[]; initial: 
               domain={[0, 1]}
               ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]}
               tickFormatter={(v: number) => pct(v)}
-              label={{ value: "Recall: share of fraud caught", position: "insideBottom", offset: -10, fontSize: 11, fill: DARK_GREY }}
+              label={{ value: "Recall", position: "insideBottom", offset: -10, fontSize: 11, fill: DARK_GREY }}
               {...axis}
             />
             <YAxis domain={[0, 1]} ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]} tickFormatter={(v: number) => pct(v)} {...axis} axisLine={false} />
@@ -97,10 +96,6 @@ export function PrCurves({ models, initial }: { models: ModelResult[]; initial: 
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-1 text-xs text-muted">
-        Precision: share of held returns that are really fraud. Teal is {focus}; grey lines are the other models,
-        dashed is the rule baseline. A curve further up and to the right is better.
-      </p>
     </div>
   );
 }
@@ -208,20 +203,20 @@ export function ThresholdCostChart({ report }: { report: EvaluationReport }) {
             type="number"
             domain={[0, 0.8]}
             ticks={[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]}
-            label={{ value: "Hold if fraud probability is at least", position: "insideBottom", offset: -10, fontSize: 11, fill: DARK_GREY }}
+            label={{ value: "Threshold (p fraud)", position: "insideBottom", offset: -10, fontSize: 11, fill: DARK_GREY }}
             {...axis}
           />
           <YAxis domain={[0, ticks[ticks.length - 1] ?? top]} ticks={ticks} tickFormatter={(v: number) => `R$${(v / 1000).toFixed(0)}k`} {...axis} axisLine={false} />
           <Tooltip
             contentStyle={CHART.tooltip}
             labelFormatter={(v) => `Threshold ${Number(v).toFixed(2)}`}
-            formatter={(v, name) => [`R$${Math.round(Number(v)).toLocaleString("en-US")}`, name === "valid" ? "Validation months" : "Test months"]}
+            formatter={(v, name) => [`R$${Math.round(Number(v)).toLocaleString("en-US")}`, name === "valid" ? "Validation" : "Holdout"]}
           />
           <Legend
             iconType="plainline"
             iconSize={14}
             wrapperStyle={{ fontSize: 12, paddingTop: 12 }}
-            formatter={(v: string) => (v === "valid" ? "Validation months (where it was chosen)" : "Test months (checked once)")}
+            formatter={(v: string) => (v === "valid" ? "Validation" : "Holdout")}
           />
           <ReferenceLine
             x={report.threshold.chosen}
@@ -297,8 +292,8 @@ export function ReliabilityChart({ before, after }: { before: CalibrationBin[]; 
           />
           <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />
           <ReferenceLine segment={[{ x: 0, y: 0 }, { x: 1, y: 1 }]} stroke={GREY} strokeDasharray="4 3" ifOverflow="hidden" />
-          <Scatter name="Before calibration" data={pts(before)} fill={GREY} line={{ stroke: GREY }} isAnimationActive={false} />
-          <Scatter name="After Platt scaling" data={pts(after)} fill={CHART.accent} line={{ stroke: CHART.accent, strokeWidth: 2 }} isAnimationActive={false} />
+          <Scatter name="Raw output" data={pts(before)} fill={GREY} line={{ stroke: GREY }} isAnimationActive={false} />
+          <Scatter name="Platt-scaled" data={pts(after)} fill={CHART.accent} line={{ stroke: CHART.accent, strokeWidth: 2 }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -313,9 +308,9 @@ export function SeparationChart({ report }: { report: EvaluationReport }) {
   const max = Math.max(...rows.map((r) => Math.max(r.fraudShare, r.honestShare)), 0.01);
   return (
     <div>
-      <div className="flex h-[180px] items-end gap-[2px] border-b border-line" role="img" aria-label="Distribution of fraud probability for honest and fraud test returns">
+      <div className="flex h-[180px] items-end gap-[2px] border-b border-line" role="img" aria-label="Distribution of fraud probability for legit and fraud holdout returns">
         {rows.map((r) => (
-          <div key={r.low} className="flex h-full flex-1 items-end gap-px" title={`${pct(r.low)} to ${pct(r.high)}: ${r.honest} honest, ${r.fraud} fraud`}>
+          <div key={r.low} className="flex h-full flex-1 items-end gap-px" title={`${pct(r.low)} to ${pct(r.high)}: ${r.honest} legit, ${r.fraud} fraud`}>
             <div className="flex-1 rounded-t-[2px] bg-line-strong" style={{ height: `${(r.honestShare / max) * 100}%` }} />
             <div className="flex-1 rounded-t-[2px] bg-high" style={{ height: `${(r.fraudShare / max) * 100}%` }} />
           </div>
@@ -330,10 +325,10 @@ export function SeparationChart({ report }: { report: EvaluationReport }) {
       </div>
       <div className="mt-2 flex gap-4 text-xs text-ink-2">
         <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[2px] bg-line-strong" /> Honest returns ({honestTotal.toLocaleString("en-US")})
+          <span className="size-2.5 rounded-[2px] bg-line-strong" /> Legit ({honestTotal.toLocaleString("en-US")})
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[2px] bg-high" /> Fraud returns ({fraudTotal.toLocaleString("en-US")})
+          <span className="size-2.5 rounded-[2px] bg-high" /> Fraud ({fraudTotal.toLocaleString("en-US")})
         </span>
       </div>
     </div>
@@ -391,7 +386,7 @@ export function PatternCard({ pattern }: { pattern: FeaturePattern }) {
         <span className="num text-[11px] text-muted">mean |SHAP| {pattern.mean_abs_shap.toFixed(2)}</span>
       </div>
       <p className="mt-0.5 mb-3 text-[11px] text-muted">
-        {pattern.kind === "number" ? "Value range (8 equal-count groups)" : "Value"} and its average push on the score, in log-odds
+        Mean SHAP by {pattern.kind === "number" ? "value range (8 equal-count bins)" : "value"}, log-odds
       </p>
       <DivergingBars
         rows={pattern.groups.slice(0, 10).map((g) => ({

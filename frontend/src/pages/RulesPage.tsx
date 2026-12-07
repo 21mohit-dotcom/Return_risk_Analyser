@@ -15,10 +15,9 @@ export function RulesPage() {
     <>
       <PageHeader title="Fallback rules" />
       <p className="-mt-3 mb-5 max-w-2xl text-[13px] text-muted">
-        If the model cannot be loaded, returns are scored by these rules instead: each rule that matches adds its
-        weight, capped at 100. They are also the baseline the model is measured against (rules PR-AUC 0.36, model
-        0.70).{" "}
-        {isAdmin ? "You can change weights and switch rules off." : "Only admins can change them."}
+        Fallback scoring when the model is unavailable. Each matching rule adds its weight; the score is capped at
+        100.{" "}
+        {isAdmin ? "Changes apply to the next score." : "Read-only for analysts."}
       </p>
       <Panel>
         <table className="w-full text-[13px]">
