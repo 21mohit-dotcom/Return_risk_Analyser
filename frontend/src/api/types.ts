@@ -413,3 +413,72 @@ export interface EvaluationReport {
     reasons: string[];
   }[];
 }
+
+// ---------- Retraining (GET /model/retraining) ----------
+
+export interface HoldoutMetrics {
+  pr_auc: number | null;
+  roc_auc: number | null;
+  recall_at_80_precision: number | null;
+  precision: number;
+  recall: number;
+  hold_rate: number;
+  total_cost: number;
+  fraud_refunds_lost: number;
+  threshold: number;
+}
+
+export interface RunModel {
+  version: string;
+  family: string;
+  trained_at: string | null;
+  metrics: HoldoutMetrics;
+}
+
+export interface SplitRows {
+  rows: number;
+  fraud: number;
+  analyst: number;
+}
+
+export interface RetrainRun {
+  id: number;
+  started_at: string;
+  finished_at: string;
+  outcome: "promoted" | "kept" | "dry_run";
+  checks: { name: "pr_auc" | "cost"; passed: boolean; detail: string }[];
+  champion: RunModel;
+  challenger: RunModel;
+  holdout_from: string;
+  data_end: string;
+  rows: Record<"train" | "calibration" | "holdout", SplitRows>;
+  analyst_labels: number;
+  new_analyst_labels: number;
+  label_conflicts: number;
+  labels_through: string | null;
+}
+
+export interface RetrainingOverview {
+  live: {
+    version: string;
+    family: string | null;
+    threshold: number | null;
+    trained_at: string | null;
+    source: "training" | "retraining" | "rules";
+  };
+  labels: {
+    total: number;
+    fraud: number;
+    legit: number;
+    since_last_run: number;
+    disagree_with_inspection: number;
+    by_week: { week: string; fraud: number; legit: number }[];
+  };
+  policy: {
+    holdout_share: number;
+    calibration_share: number;
+    min_new_labels: number;
+    max_pr_auc_drop: number;
+  };
+  runs: RetrainRun[];
+}

@@ -167,6 +167,23 @@ hyperparameter importance, selected settings).
 How each part works, with interview answers:
 [`docs/learning/model-selection.md`](docs/learning/model-selection.md).
 
+![Model page: retraining tab, champion vs challenger on the holdout](docs/images/dashboard-model-retraining.png)
+
+**Feedback loop** (`/model?tab=retraining`): every analyst verdict becomes a
+training label. The `retrain` job refits the production model's family and
+settings on those labels, scores the new model (challenger) and the live one
+(champion) on a fixed holdout of recent customers, and promotes the challenger only
+if holdout PR-AUC does not drop by more than 0.005 and holdout cost does not rise.
+The replaced model is archived; the API loads a promoted model on its next request.
+
+```powershell
+docker compose run --rm retrain python -m app.jobs.demo_reviews --cases 300   # demo verdicts
+docker compose run --rm retrain                                               # retrain + gate
+```
+
+How it works, with interview answers:
+[`docs/learning/feedback-loop.md`](docs/learning/feedback-loop.md).
+
 **Admins get their own console** (dark header, ADMIN badge): API and database
 health, live p50/p95 latency, the open backlog, decisions per day, what each
 analyst decided, the fallback rules and model versions, and a labels CSV export.

@@ -35,7 +35,8 @@ class DecisionIn(BaseModel):
 
 
 class LabelRow(BaseModel):
-    """One analyst verdict, in the shape the retraining job (Phase 6) reads."""
+    """One analyst verdict, in the shape external tools can read (the in-repo
+    retraining job reads the database directly)."""
 
     return_id: int
     is_fraud: bool

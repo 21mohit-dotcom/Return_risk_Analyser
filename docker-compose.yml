@@ -108,5 +108,23 @@ services:
       redis:
         condition: service_healthy
 
+  # Retraining from analyst verdicts (not started by `docker compose up`):
+  #   docker compose run --rm retrain                                retrain, promote if not worse
+  #   docker compose run --rm retrain python -m app.jobs.retrain --dry-run      compare only
+  #   docker compose run --rm retrain python -m app.jobs.demo_reviews --cases 300   demo verdicts
+  # A promoted model replaces models/returnguard_model.joblib; the API loads it on its
+  # next request (the old file is kept in models/retraining/archive/).
+  retrain:
+    profiles: ["jobs"]
+    build: *api-build
+    command: ["python", "-m", "app.jobs.retrain"]
+    environment: *backend-env
+    volumes:
+      - ./backend/app:/app/backend/app # run the code you have, without a rebuild
+      - ./models:/app/models # read-write: the job saves the promoted model here
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
