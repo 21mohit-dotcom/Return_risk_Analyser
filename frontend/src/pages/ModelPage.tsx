@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useModelReport } from "../api/hooks";
-import type { EvaluationReport, ExperimentRun } from "../api/types";
+import { useModelReport, useRetraining } from "../api/hooks";
+import type { EvaluationReport, ExperimentRun, HoldoutMetrics, RetrainingOverview, RetrainRun } from "../api/types";
 import {
   DivergingBars,
   DOWN,
@@ -34,6 +34,7 @@ const TABS = [
   ["features", "Features"],
   ["data", "Data and drift"],
   ["training", "Training runs"],
+  ["retraining", "Retraining"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -97,6 +98,7 @@ function Report({ r }: { r: EvaluationReport }) {
         {tab === "features" && <Features r={r} />}
         {tab === "data" && <DataDrift r={r} />}
         {tab === "training" && <Training r={r} key={w.name} />}
+        {tab === "retraining" && <Retraining />}
       </div>
     </>
   );
@@ -148,7 +150,23 @@ function RegistryStrip({ r }: { r: EvaluationReport }) {
         <Kv label="Holdout PR-AUC" value={f3(w.test_pr_auc)} sub={`95% CI ${f3(w.test_pr_auc_low)} to ${f3(w.test_pr_auc_high)}`} />
         <Kv label="Selection metric" value="Tuning PR-AUC" mono={false} sub={`${f3(w.tuning_score)} · time-fold CV`} />
       </dl>
+      <LiveModelNote />
     </Panel>
+  );
+}
+
+/** Shown when retraining has replaced the model this report describes. */
+function LiveModelNote() {
+  const { data } = useRetraining();
+  if (!data || data.live.source !== "retraining") return null;
+  const run = data.runs.find((x) => x.outcome === "promoted" && x.challenger.version === data.live.version);
+  return (
+    <p className="mt-4 border-t border-line pt-3 text-xs text-ink-2">
+      Live: <span className="font-mono">{data.live.version}</span>
+      {run ? `, promoted by retraining run ${run.id} on ${formatDate(run.finished_at)}` : ", promoted by retraining"}
+      {data.live.threshold != null && ` · threshold ${data.live.threshold.toFixed(2)}`}. Figures on this page are from
+      the initial training run; see Retraining for the live model's holdout results.
+    </p>
   );
 }
 
@@ -713,5 +731,260 @@ function Training({ r }: { r: EvaluationReport }) {
         </dl>
       </Panel>
     </div>
+  );
+}
+
+// --------------------------------------------------------------------------------------
+// Retraining: analyst verdicts as labels, champion vs challenger
+// --------------------------------------------------------------------------------------
+
+function Retraining() {
+  const q = useRetraining();
+  if (q.isPending) return <div className="skeleton h-[320px] w-full" aria-busy="true" />;
+  if (q.isError)
+    return (
+      <Panel>
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+      </Panel>
+    );
+  const d = q.data;
+  const latest = d.runs[0];
+  return (
+    <div className="space-y-6">
+      <LabelStrip d={d} />
+      {latest ? (
+        <>
+          <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
+            <HeadToHead run={latest} />
+            <RunData run={latest} d={d} />
+          </div>
+          <RunHistory runs={d.runs} />
+        </>
+      ) : (
+        <Panel>
+          <EmptyState title="No retraining runs yet">
+            Runs appear here after <code className="font-mono">docker compose run --rm retrain</code>. A run needs{" "}
+            {d.policy.min_new_labels} new analyst verdicts.
+          </EmptyState>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function LabelStrip({ d }: { d: RetrainingOverview }) {
+  const l = d.labels;
+  const last = d.runs[0];
+  const ready = l.since_last_run >= d.policy.min_new_labels;
+  return (
+    <Panel className="px-5 py-4">
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 xl:grid-cols-6">
+        <Kv label="Analyst verdicts" value={l.total.toLocaleString("en-US")} sub={`${l.fraud.toLocaleString("en-US")} fraud · ${l.legit.toLocaleString("en-US")} legit`} />
+        <Kv
+          label="Not yet trained on"
+          value={l.since_last_run.toLocaleString("en-US")}
+          sub={ready ? "ready for the next run" : `${d.policy.min_new_labels} needed for a run`}
+        />
+        <Kv label="Confirmed fraud" value={pct(l.total ? l.fraud / l.total : null, 1)} sub="share of reviewed holds" hint="Precision of the live hold rule, as judged by analysts" />
+        <Kv
+          label="Disagree with inspection"
+          value={l.disagree_with_inspection.toLocaleString("en-US")}
+          sub={l.total ? `${pct(l.disagree_with_inspection / l.total, 1)} of verdicts` : undefined}
+          hint="Analyst verdict and inspection outcome differ. The analyst verdict is used for training."
+        />
+        <Kv
+          label="Live model"
+          value={<span className="font-mono text-[13px] break-all">{d.live.version}</span>}
+          sub={d.live.source === "retraining" ? "promoted by retraining" : d.live.source === "rules" ? "rule fallback" : "initial training"}
+        />
+        <Kv label="Last run" value={last ? formatDate(last.finished_at) : "none"} sub={last ? `run ${last.id} · ${outcomeLabel(last.outcome).toLowerCase()}` : undefined} />
+      </dl>
+    </Panel>
+  );
+}
+
+function outcomeLabel(o: RetrainRun["outcome"]) {
+  return o === "promoted" ? "Promoted" : o === "kept" ? "Champion kept" : "Dry run";
+}
+
+function OutcomeTag({ outcome }: { outcome: RetrainRun["outcome"] }) {
+  return <Tag tone={outcome === "promoted" ? "accent" : "muted"}>{outcomeLabel(outcome)}</Tag>;
+}
+
+const METRIC_ROWS: [string, keyof HoldoutMetrics, "num" | "pct" | "money" | "thr", boolean][] = [
+  ["PR-AUC", "pr_auc", "num", true],
+  ["ROC-AUC", "roc_auc", "num", true],
+  ["Recall @ 80% precision", "recall_at_80_precision", "pct", true],
+  ["Hold threshold", "threshold", "thr", true],
+  ["Precision at threshold", "precision", "pct", true],
+  ["Recall at threshold", "recall", "pct", true],
+  ["Hold rate", "hold_rate", "pct", false],
+  ["Fraud refunds lost", "fraud_refunds_lost", "money", false],
+  ["Total cost", "total_cost", "money", false],
+];
+
+function fmtMetric(v: number | null, kind: "num" | "pct" | "money" | "thr") {
+  if (v == null) return "n/a";
+  if (kind === "pct") return pct(v, 1);
+  if (kind === "money") return money(v);
+  if (kind === "thr") return v.toFixed(2);
+  return f3(v);
+}
+
+function Delta({ a, b, kind, higherIsBetter }: { a: number | null; b: number | null; kind: "num" | "pct" | "money" | "thr"; higherIsBetter: boolean | null }) {
+  if (a == null || b == null || kind === "thr") return <span className="text-muted">·</span>;
+  const diff = b - a;
+  const text =
+    kind === "money" ? `${diff >= 0 ? "+" : "−"}${money(Math.abs(diff))}` : kind === "pct" ? `${diff >= 0 ? "+" : "−"}${Math.abs(diff * 100).toFixed(1)} pt` : `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(3)}`;
+  const tiny = Math.abs(diff) < (kind === "money" ? 1 : 0.0005);
+  const good = higherIsBetter ? diff > 0 : diff < 0;
+  const tone = tiny || higherIsBetter === null ? "text-muted" : good ? "text-accent" : "text-high";
+  return <span className={tone}>{tiny ? "0" : text}</span>;
+}
+
+function HeadToHead({ run }: { run: RetrainRun }) {
+  const lowerIsBetter = new Set<keyof HoldoutMetrics>(["fraud_refunds_lost", "total_cost"]);
+  return (
+    <Panel className="overflow-x-auto">
+      <div className="flex flex-wrap items-baseline gap-x-2 px-5 pt-5">
+        <h2 className="font-medium">Run {run.id}: champion vs challenger</h2>
+        <OutcomeTag outcome={run.outcome} />
+      </div>
+      <p className="px-5 pb-3 text-xs text-muted">
+        Holdout: {run.rows.holdout.rows.toLocaleString("en-US")} returns from {formatDate(run.holdout_from)} to {formatDate(run.data_end)},{" "}
+        {run.rows.holdout.fraud.toLocaleString("en-US")} fraud. Each model at its own threshold.
+      </p>
+      <table className="w-full text-[13px]">
+        <thead>
+          <tr className="border-b border-line">
+            <th className={th}>Holdout metric</th>
+            <th className={thNum}>
+              Champion
+              <div className="font-mono text-[10px] font-normal">{run.champion.version}</div>
+            </th>
+            <th className={thNum}>
+              Challenger
+              <div className="font-mono text-[10px] font-normal">{run.challenger.version}</div>
+            </th>
+            <th className={thNum}>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {METRIC_ROWS.map(([label, key, kind]) => {
+            const a = run.champion.metrics[key];
+            const b = run.challenger.metrics[key];
+            return (
+              <tr key={key} className={cx(row, key === "pr_auc" || key === "total_cost" ? "font-medium" : undefined)}>
+                <td className={td}>{label}</td>
+                <td className={tdNum}>{fmtMetric(a, kind)}</td>
+                <td className={tdNum}>{fmtMetric(b, kind)}</td>
+                <td className={tdNum}>
+                  <Delta a={a} b={b} kind={kind} higherIsBetter={key === "hold_rate" ? null : !lowerIsBetter.has(key)} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
+
+function RunData({ run, d }: { run: RetrainRun; d: RetrainingOverview }) {
+  const splits: [string, keyof RetrainRun["rows"]][] = [
+    ["Training", "train"],
+    ["Calibration", "calibration"],
+    ["Holdout", "holdout"],
+  ];
+  return (
+    <div className="space-y-6">
+      <ChartPanel title="Promotion gate" sub="The challenger replaces the champion only if every check passes.">
+        <ul className="space-y-2 text-[13px]">
+          {run.checks.map((c) => (
+            <li key={c.name} className="flex items-start gap-2">
+              <span className={cx("mt-px w-9 shrink-0 text-[11px] font-medium", c.passed ? "text-accent" : "text-high")}>{c.passed ? "PASS" : "FAIL"}</span>
+              <span>{c.detail}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
+          <Kv label="PR-AUC tolerance" value={d.policy.max_pr_auc_drop.toFixed(3)} sub="max. drop vs champion" />
+          <Kv label="Cost" value="not higher" mono={false} sub="holdout R$, own thresholds" />
+          <Kv label="Holdout" value={pct(d.policy.holdout_share)} sub={`of customers from ${run.holdout_from}`} />
+          <Kv label="Trigger" value={`${d.policy.min_new_labels} verdicts`} mono={false} sub="new since the last run" />
+        </dl>
+      </ChartPanel>
+      <Panel className="overflow-x-auto">
+        <h2 className="px-5 pt-5 pb-2 font-medium">Labelled returns in this run</h2>
+        <table className="w-full text-[13px]">
+          <thead>
+            <tr className="border-b border-line">
+              <th className={th}>Split</th>
+              <th className={thNum}>Returns</th>
+              <th className={thNum}>Fraud</th>
+              <th className={thNum} title="Rows labelled by an analyst verdict instead of the inspection outcome">
+                Analyst labels
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {splits.map(([label, key]) => (
+              <tr key={key} className={row}>
+                <td className={td}>{label}</td>
+                <td className={tdNum}>{run.rows[key].rows.toLocaleString("en-US")}</td>
+                <td className={tdNum}>{pct(run.rows[key].rows ? run.rows[key].fraud / run.rows[key].rows : null, 1)}</td>
+                <td className={tdNum}>{run.rows[key].analyst.toLocaleString("en-US")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="px-5 py-3 text-xs text-muted">
+          {run.label_conflicts.toLocaleString("en-US")} verdicts overrode a different inspection outcome. Same model family and
+          settings as the champion ({run.champion.family}); no hyperparameter search.
+        </p>
+      </Panel>
+    </div>
+  );
+}
+
+function RunHistory({ runs }: { runs: RetrainRun[] }) {
+  return (
+    <Panel className="overflow-x-auto">
+      <h2 className="px-5 pt-5 pb-2 font-medium">Run history</h2>
+      <table className="w-full text-[13px]">
+        <thead>
+          <tr className="border-b border-line">
+            <th className={th}>Run</th>
+            <th className={th}>Finished</th>
+            <th className={th}>Outcome</th>
+            <th className={thNum}>New verdicts</th>
+            <th className={thNum}>Analyst labels in training</th>
+            <th className={thNum}>PR-AUC champion</th>
+            <th className={thNum}>PR-AUC challenger</th>
+            <th className={thNum}>Cost change</th>
+            <th className={th}>Live after run</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => (
+            <tr key={r.id} className={cx(row, r.outcome === "promoted" && "bg-accent-soft/60")}>
+              <td className={cx(tdNum, "text-left")}>{r.id}</td>
+              <td className={cx(td, "whitespace-nowrap")}>{formatDateTime(r.finished_at)}</td>
+              <td className={cx(td, "whitespace-nowrap")}>
+                <OutcomeTag outcome={r.outcome} />
+              </td>
+              <td className={tdNum}>{r.new_analyst_labels.toLocaleString("en-US")}</td>
+              <td className={tdNum}>{r.rows.train.analyst.toLocaleString("en-US")}</td>
+              <td className={tdNum}>{f3(r.champion.metrics.pr_auc)}</td>
+              <td className={tdNum}>{f3(r.challenger.metrics.pr_auc)}</td>
+              <td className={tdNum}>
+                <Delta a={r.champion.metrics.total_cost} b={r.challenger.metrics.total_cost} kind="money" higherIsBetter={false} />
+              </td>
+              <td className={cx(td, "font-mono text-xs")}>{r.outcome === "promoted" ? r.challenger.version : r.champion.version}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
   );
 }

@@ -74,8 +74,8 @@ def get_review_queue_counts(db: DbSession, _: CurrentUser, filters: Filters) -> 
 
 @router.get("/review-cases/labels")
 def get_labels(db: DbSession, _: CurrentUser, since: datetime | None = None) -> list[LabelRow]:
-    """Every analyst verdict as a training label (fraud = true). Phase 6 retraining
-    reads this to learn from real decisions."""
+    """Every analyst verdict as a training label (fraud = true), for export.
+    app/jobs/retrain.py trains on the same verdicts."""
     return decided_labels(db, since)
 
 

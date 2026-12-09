@@ -81,23 +81,42 @@ def file_version(path: Path, metadata: dict[str, Any]) -> str:
     return f"{family}-{trained}-{digest}"
 
 
+def file_mtime(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
 class ReturnScorer:
     def __init__(self, model: ReturnRiskModel | None, version: str, medium_ratio: float) -> None:
         self.model = model
         self.version = version if model is not None else RULES_VERSION
         self.medium_ratio = medium_ratio
+        # Set by from_path: which file this scorer came from and when it last changed,
+        # so the API can pick up a model promoted by retraining (see api/deps.py).
+        self.source: Path | None = None
+        self.source_mtime: float | None = None
 
     @classmethod
     def from_path(cls, path: Path, medium_ratio: float) -> ReturnScorer:
         """Load the model once at startup. Any problem means: use the rules."""
+        mtime = file_mtime(path)
         try:
             model = ReturnRiskModel.load(path)
             version = file_version(path, model.metadata)
         except Exception:
             log.exception("model not loaded; scoring with rules", extra={"path": str(path)})
-            return cls(None, RULES_VERSION, medium_ratio)
-        log.info("model loaded", extra={"model_version": version, "threshold": model.threshold})
-        return cls(model, version, medium_ratio)
+            scorer = cls(None, RULES_VERSION, medium_ratio)
+        else:
+            log.info("model loaded", extra={"model_version": version, "threshold": model.threshold})
+            scorer = cls(model, version, medium_ratio)
+        scorer.source, scorer.source_mtime = path, mtime
+        return scorer
+
+    def is_stale(self) -> bool:
+        """True when the model file changed since this scorer loaded it."""
+        return self.source is not None and file_mtime(self.source) != self.source_mtime
 
     @property
     def model_loaded(self) -> bool:

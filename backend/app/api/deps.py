@@ -8,6 +8,7 @@ A *dependency* is a function FastAPI runs before an endpoint, passing its result
 from __future__ import annotations
 
 import hmac
+import threading
 from typing import Annotated
 
 import jwt
@@ -30,8 +31,21 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=F
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
+_reload_lock = threading.Lock()
+
+
 def get_scorer(request: Request) -> ReturnScorer:
-    scorer: ReturnScorer = request.app.state.scorer  # loaded once at startup
+    """The scorer loaded at startup, or a fresh one if the model file was replaced
+    (a retraining run promoted a new model). Checking costs one stat() call."""
+    scorer: ReturnScorer = request.app.state.scorer
+    if scorer.is_stale() and scorer.source is not None:
+        with _reload_lock:
+            current: ReturnScorer = request.app.state.scorer
+            if current is scorer:  # another request may have reloaded it already
+                request.app.state.scorer = ReturnScorer.from_path(
+                    scorer.source, scorer.medium_ratio
+                )
+        scorer = request.app.state.scorer
     return scorer
 
 

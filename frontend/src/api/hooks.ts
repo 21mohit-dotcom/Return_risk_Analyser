@@ -18,6 +18,7 @@ import type {
   QueueCounts,
   QueueSort,
   Readiness,
+  RetrainingOverview,
   ReturnDetail,
   ReviewCase,
   Rule,
@@ -87,6 +88,7 @@ export function useDecide() {
       void client.invalidateQueries({ queryKey: ["review-queue"] });
       void client.invalidateQueries({ queryKey: ["summary"] });
       void client.invalidateQueries({ queryKey: ["admin"] });
+      void client.invalidateQueries({ queryKey: ["model", "retraining"] });
       void client.invalidateQueries({ queryKey: ["customer", updated.customer_id] });
       void client.invalidateQueries({ queryKey: ["return", updated.return_id] });
     },
@@ -210,5 +212,14 @@ export function useModelReport() {
     queryFn: () => get<EvaluationReport>("/model/report"),
     staleTime: 10 * 60_000,
     retry: false,
+  });
+}
+
+/** The feedback loop: analyst labels, the live model and every retraining run. */
+export function useRetraining() {
+  return useQuery({
+    queryKey: ["model", "retraining"],
+    queryFn: () => get<RetrainingOverview>("/model/retraining"),
+    staleTime: 60_000,
   });
 }

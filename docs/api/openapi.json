@@ -667,6 +667,77 @@
         "title": "DecisionIn",
         "type": "object"
       },
+      "FeedbackLabels": {
+        "description": "Analyst verdicts as training labels, live from the database.",
+        "properties": {
+          "by_week": {
+            "description": "Last 12 weeks with verdicts",
+            "items": {
+              "$ref": "#/components/schemas/LabelWeek"
+            },
+            "title": "By Week",
+            "type": "array"
+          },
+          "disagree_with_inspection": {
+            "title": "Disagree With Inspection",
+            "type": "integer"
+          },
+          "fraud": {
+            "title": "Fraud",
+            "type": "integer"
+          },
+          "legit": {
+            "title": "Legit",
+            "type": "integer"
+          },
+          "since_last_run": {
+            "description": "Not yet seen by any retraining run",
+            "title": "Since Last Run",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "fraud",
+          "legit",
+          "since_last_run",
+          "disagree_with_inspection",
+          "by_week"
+        ],
+        "title": "FeedbackLabels",
+        "type": "object"
+      },
+      "GateCheck": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "pr_auc",
+              "cost"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "passed",
+          "detail"
+        ],
+        "title": "GateCheck",
+        "type": "object"
+      },
       "GroupStat": {
         "description": "Returns grouped by one property (stated reason, how fast it came back, ...).",
         "properties": {
@@ -757,8 +828,82 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HoldoutMetrics": {
+        "properties": {
+          "fraud_refunds_lost": {
+            "title": "Fraud Refunds Lost",
+            "type": "number"
+          },
+          "hold_rate": {
+            "title": "Hold Rate",
+            "type": "number"
+          },
+          "pr_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Auc"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "recall_at_80_precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall At 80 Precision"
+          },
+          "roc_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roc Auc"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "total_cost": {
+            "title": "Total Cost",
+            "type": "number"
+          }
+        },
+        "required": [
+          "pr_auc",
+          "roc_auc",
+          "recall_at_80_precision",
+          "precision",
+          "recall",
+          "hold_rate",
+          "total_cost",
+          "fraud_refunds_lost",
+          "threshold"
+        ],
+        "title": "HoldoutMetrics",
+        "type": "object"
+      },
       "LabelRow": {
-        "description": "One analyst verdict, in the shape the retraining job (Phase 6) reads.",
+        "description": "One analyst verdict, in the shape external tools can read (the in-repo\nretraining job reads the database directly).",
         "properties": {
           "decided_at": {
             "format": "date-time",
@@ -790,6 +935,89 @@
           "score"
         ],
         "title": "LabelRow",
+        "type": "object"
+      },
+      "LabelWeek": {
+        "properties": {
+          "fraud": {
+            "title": "Fraud",
+            "type": "integer"
+          },
+          "legit": {
+            "title": "Legit",
+            "type": "integer"
+          },
+          "week": {
+            "format": "date",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week",
+          "fraud",
+          "legit"
+        ],
+        "title": "LabelWeek",
+        "type": "object"
+      },
+      "LiveModel": {
+        "properties": {
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "source": {
+            "enum": [
+              "training",
+              "retraining",
+              "rules"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "family",
+          "threshold",
+          "trained_at",
+          "source"
+        ],
+        "title": "LiveModel",
         "type": "object"
       },
       "ModelOpinion": {
@@ -1085,6 +1313,170 @@
           "model_version"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "RetrainPolicy": {
+        "properties": {
+          "calibration_share": {
+            "title": "Calibration Share",
+            "type": "number"
+          },
+          "holdout_share": {
+            "title": "Holdout Share",
+            "type": "number"
+          },
+          "max_pr_auc_drop": {
+            "title": "Max Pr Auc Drop",
+            "type": "number"
+          },
+          "min_new_labels": {
+            "title": "Min New Labels",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "holdout_share",
+          "calibration_share",
+          "min_new_labels",
+          "max_pr_auc_drop"
+        ],
+        "title": "RetrainPolicy",
+        "type": "object"
+      },
+      "RetrainRun": {
+        "description": "One retraining run, as the job recorded it (models/retraining/runs.json).",
+        "properties": {
+          "analyst_labels": {
+            "description": "Analyst verdicts available to this run",
+            "title": "Analyst Labels",
+            "type": "integer"
+          },
+          "challenger": {
+            "$ref": "#/components/schemas/RunModel"
+          },
+          "champion": {
+            "$ref": "#/components/schemas/RunModel"
+          },
+          "checks": {
+            "description": "The promotion gate, check by check",
+            "items": {
+              "$ref": "#/components/schemas/GateCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "data_end": {
+            "format": "date",
+            "title": "Data End",
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "holdout_from": {
+            "description": "Holdout: returns from this date on, half the customers",
+            "format": "date",
+            "title": "Holdout From",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label_conflicts": {
+            "description": "Verdicts that disagree with the inspection label",
+            "title": "Label Conflicts",
+            "type": "integer"
+          },
+          "labels_through": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest verdict included",
+            "title": "Labels Through"
+          },
+          "new_analyst_labels": {
+            "description": "Verdicts recorded since the previous run",
+            "title": "New Analyst Labels",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "promoted",
+              "kept",
+              "dry_run"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "rows": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SplitRows"
+            },
+            "description": "train, calibration and holdout",
+            "title": "Rows",
+            "type": "object"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "checks",
+          "champion",
+          "challenger",
+          "holdout_from",
+          "data_end",
+          "rows",
+          "analyst_labels",
+          "new_analyst_labels",
+          "label_conflicts",
+          "labels_through"
+        ],
+        "title": "RetrainRun",
+        "type": "object"
+      },
+      "RetrainingOverview": {
+        "properties": {
+          "labels": {
+            "$ref": "#/components/schemas/FeedbackLabels"
+          },
+          "live": {
+            "$ref": "#/components/schemas/LiveModel"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/RetrainPolicy"
+          },
+          "runs": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/RetrainRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "live",
+          "labels",
+          "policy",
+          "runs"
+        ],
+        "title": "RetrainingOverview",
         "type": "object"
       },
       "ReturnDetail": {
@@ -1639,6 +2031,40 @@
         "title": "RuleUpdate",
         "type": "object"
       },
+      "RunModel": {
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/HoldoutMetrics"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "family",
+          "trained_at",
+          "metrics"
+        ],
+        "title": "RunModel",
+        "type": "object"
+      },
       "ScoreBucket": {
         "properties": {
           "end": {
@@ -1943,6 +2369,30 @@
           "last_scored_at"
         ],
         "title": "ScoringStats",
+        "type": "object"
+      },
+      "SplitRows": {
+        "properties": {
+          "analyst": {
+            "description": "Rows whose label is an analyst verdict",
+            "title": "Analyst",
+            "type": "integer"
+          },
+          "fraud": {
+            "title": "Fraud",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "fraud",
+          "analyst"
+        ],
+        "title": "SplitRows",
         "type": "object"
       },
       "Summary": {
@@ -2969,6 +3419,33 @@
         ]
       }
     },
+    "/api/v1/model/retraining": {
+      "get": {
+        "description": "The feedback loop: analyst verdicts available as labels, the live model, the\npromotion policy, and every retraining run (champion vs challenger on the\nholdout, and whether the challenger was promoted).",
+        "operationId": "get_retraining_api_v1_model_retraining_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrainingOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Retraining",
+        "tags": [
+          "model"
+        ]
+      }
+    },
     "/api/v1/returns": {
       "get": {
         "operationId": "get_returns_api_v1_returns_get",
@@ -3194,7 +3671,7 @@
     },
     "/api/v1/review-cases/labels": {
       "get": {
-        "description": "Every analyst verdict as a training label (fraud = true). Phase 6 retraining\nreads this to learn from real decisions.",
+        "description": "Every analyst verdict as a training label (fraud = true), for export.\napp/jobs/retrain.py trains on the same verdicts.",
         "operationId": "get_labels_api_v1_review_cases_labels_get",
         "parameters": [
           {

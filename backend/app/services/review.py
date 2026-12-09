@@ -2,8 +2,8 @@
 
 Every high-risk return opens a review case. An analyst reads the score and reasons,
 checks the customer, and decides "fraud" (refuse the refund) or "legit" (approve).
-Each decision is also a new, real label: GET /review-cases/labels exports them for
-the retraining job (Phase 6), so the model learns from its own mistakes.
+Each decision is also a new, real label: the retraining job (app/jobs/retrain.py)
+trains on them, and GET /review-cases/labels exports them.
 """
 
 from __future__ import annotations

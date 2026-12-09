@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. On Windows, run these from Git Bash or WSL,
 # or copy the command after the colon into PowerShell.
-.PHONY: up down logs migrate test lint fmt data seed train mlflow test-ml demo demo-docker users score bench web test-web
+.PHONY: retrain demo-reviews up down logs migrate test lint fmt data seed train mlflow test-ml demo demo-docker users score bench web test-web
 
 up:        ## Start the whole stack (db, redis, migrations, api)
 	docker compose up --build -d
@@ -42,6 +42,12 @@ users:     ## Phase 3: create the demo analyst and admin logins (local only)
 
 score:     ## Phase 3: score stored returns from 2018-06-01 and fill the review queue
 	cd backend && uv run python -m app.jobs.score_returns
+
+retrain:   ## Retrain with analyst verdicts; promote only if not worse (DRY=1 to compare only)
+	cd backend && uv run python -m app.jobs.retrain $(if $(DRY),--dry-run,)
+
+demo-reviews: ## Demo: decide 300 open review cases like a review team would
+	cd backend && uv run python -m app.jobs.demo_reviews --cases 300
 
 bench:     ## Phase 3: measure POST /score/return latency (needs the API running)
 	cd backend && uv run python -m scripts.bench_score -n 300
