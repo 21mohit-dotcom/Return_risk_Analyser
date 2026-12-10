@@ -109,6 +109,144 @@
         "title": "AnalystActivity",
         "type": "object"
       },
+      "ApiHealth": {
+        "description": "How the API itself is doing, from this process's last requests.",
+        "properties": {
+          "client_errors": {
+            "description": "Status 400 to 499 except 429: the caller's fault",
+            "title": "Client Errors",
+            "type": "integer"
+          },
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointStat"
+            },
+            "title": "Endpoints",
+            "type": "array"
+          },
+          "error_rate": {
+            "title": "Error Rate",
+            "type": "number"
+          },
+          "errors": {
+            "description": "Status 500 or above: the API's fault",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "findings": {
+            "description": "Plain-language sentences, worst first",
+            "items": {
+              "type": "string"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "p99_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P99 Ms"
+          },
+          "per_minute": {
+            "items": {
+              "$ref": "#/components/schemas/MinutePoint"
+            },
+            "title": "Per Minute",
+            "type": "array"
+          },
+          "process_started_at": {
+            "format": "date-time",
+            "title": "Process Started At",
+            "type": "string"
+          },
+          "rate_limited": {
+            "description": "Status 429: refused for sending too many",
+            "title": "Rate Limited",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "scorer": {
+            "enum": [
+              "model",
+              "rules"
+            ],
+            "title": "Scorer",
+            "type": "string"
+          },
+          "scoring": {
+            "$ref": "#/components/schemas/ScoringStats24h"
+          },
+          "status": {
+            "enum": [
+              "healthy",
+              "warning",
+              "problem",
+              "idle"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_minutes": {
+            "title": "Window Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "findings",
+          "window_minutes",
+          "process_started_at",
+          "requests",
+          "errors",
+          "client_errors",
+          "rate_limited",
+          "error_rate",
+          "p50_ms",
+          "p95_ms",
+          "p99_ms",
+          "per_minute",
+          "endpoints",
+          "scoring",
+          "model_version",
+          "scorer"
+        ],
+        "title": "ApiHealth",
+        "type": "object"
+      },
       "Body_login_api_v1_auth_login_post": {
         "properties": {
           "client_id": {
@@ -667,6 +805,206 @@
         "title": "DecisionIn",
         "type": "object"
       },
+      "DriftReport": {
+        "description": "Is the model seeing different returns now than when it started?",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "features": {
+            "description": "Most drifted first",
+            "items": {
+              "$ref": "#/components/schemas/FeatureDrift"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score_bins": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreBin"
+            },
+            "title": "Score Bins",
+            "type": "array"
+          },
+          "score_psi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Psi"
+          },
+          "score_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stable",
+                  "watch",
+                  "drift"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Status"
+          },
+          "status": {
+            "enum": [
+              "stable",
+              "watch",
+              "drift",
+              "not_enough_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "PSI cut-offs for watch and drift",
+            "title": "Thresholds",
+            "type": "object"
+          }
+        },
+        "required": [
+          "status",
+          "summary",
+          "checked_at",
+          "reference",
+          "current",
+          "score_psi",
+          "score_status",
+          "score_bins",
+          "features",
+          "notes",
+          "thresholds"
+        ],
+        "title": "DriftReport",
+        "type": "object"
+      },
+      "EndpointStat": {
+        "properties": {
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "p95_ms": {
+            "title": "P95 Ms",
+            "type": "number"
+          },
+          "rate_limited": {
+            "title": "Rate Limited",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "route",
+          "requests",
+          "errors",
+          "rate_limited",
+          "p95_ms"
+        ],
+        "title": "EndpointStat",
+        "type": "object"
+      },
+      "FeatureDrift": {
+        "properties": {
+          "current": {
+            "description": "Typical value in the current period",
+            "title": "Current",
+            "type": "string"
+          },
+          "label": {
+            "description": "What the feature means, in plain words",
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "psi": {
+            "title": "Psi",
+            "type": "number"
+          },
+          "reference": {
+            "description": "Typical value in the reference period",
+            "title": "Reference",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "stable",
+              "watch",
+              "drift"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "psi",
+          "status",
+          "reference",
+          "current"
+        ],
+        "title": "FeatureDrift",
+        "type": "object"
+      },
       "FeedbackLabels": {
         "description": "Analyst verdicts as training labels, live from the database.",
         "properties": {
@@ -1103,6 +1441,43 @@
         "title": "LiveModel",
         "type": "object"
       },
+      "MinutePoint": {
+        "properties": {
+          "errors": {
+            "description": "Answers with status 500 or above",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "minute": {
+            "format": "date-time",
+            "title": "Minute",
+            "type": "string"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minute",
+          "requests",
+          "errors",
+          "p95_ms"
+        ],
+        "title": "MinutePoint",
+        "type": "object"
+      },
       "ModelOpinion": {
         "description": "What one model thinks of the same return. Only the production model decides.",
         "properties": {
@@ -1280,6 +1655,63 @@
           "size"
         ],
         "title": "Page[ReviewCaseOut]",
+        "type": "object"
+      },
+      "Period": {
+        "properties": {
+          "avg_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Score"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "high_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Share"
+          },
+          "model_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Model Versions",
+            "type": "array"
+          },
+          "returns": {
+            "title": "Returns",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "returns",
+          "avg_score",
+          "high_share",
+          "model_versions"
+        ],
+        "title": "Period",
         "type": "object"
       },
       "QueueCounts": {
@@ -2148,6 +2580,29 @@
         "title": "RunModel",
         "type": "object"
       },
+      "ScoreBin": {
+        "properties": {
+          "current_share": {
+            "title": "Current Share",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reference_share": {
+            "title": "Reference Share",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "reference_share",
+          "current_share"
+        ],
+        "title": "ScoreBin",
+        "type": "object"
+      },
       "ScoreBucket": {
         "properties": {
           "end": {
@@ -2452,6 +2907,63 @@
           "last_scored_at"
         ],
         "title": "ScoringStats",
+        "type": "object"
+      },
+      "ScoringStats24h": {
+        "properties": {
+          "high_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of those scores in the high band",
+            "title": "High Share"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "rules_fallback": {
+            "description": "Of those, scored by the rule fallback",
+            "title": "Rules Fallback",
+            "type": "integer"
+          },
+          "saved_scores": {
+            "description": "Real-time scores saved in the last 24 hours",
+            "title": "Saved Scores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "saved_scores",
+          "rules_fallback",
+          "p50_ms",
+          "p95_ms",
+          "high_share"
+        ],
+        "title": "ScoringStats24h",
         "type": "object"
       },
       "SplitRows": {
@@ -3089,7 +3601,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
-        "description": "Standard OAuth2 password form: send `username` (the email) and `password`\nas form fields. The /docs \"Authorize\" button uses this endpoint.",
+        "description": "Standard OAuth2 password form: send `username` (the email) and `password`\nas form fields. The /docs \"Authorize\" button uses this endpoint.\n\nLimited to RATE_LIMIT_LOGIN attempts per IP address (default 10 a minute), so\nnobody can guess passwords by trying thousands of them.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -3121,6 +3633,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many login attempts from this IP address"
           }
         },
         "summary": "Login",
@@ -3526,6 +4041,108 @@
         "summary": "Get Retraining",
         "tags": [
           "model"
+        ]
+      }
+    },
+    "/api/v1/monitoring/api": {
+      "get": {
+        "description": "Requests, errors, rate-limited requests and response times over the last\n`window_minutes` (this API process, since it started), requests per minute for\nthe last hour, and real-time scoring in the last 24 hours (from the database).",
+        "operationId": "get_api_health_api_v1_monitoring_api_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window_minutes",
+            "required": false,
+            "schema": {
+              "default": 15,
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Window Minutes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHealth"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Api Health",
+        "tags": [
+          "monitoring"
+        ]
+      }
+    },
+    "/api/v1/monitoring/drift": {
+      "get": {
+        "description": "Compares the latest returns with the reference period (PSI of the score and of\nevery model input) and says in plain words whether the model needs attention.",
+        "operationId": "get_drift_api_v1_monitoring_drift_get",
+        "parameters": [
+          {
+            "description": "Recompute now instead of the 1-minute cache",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Recompute now instead of the 1-minute cache",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Drift",
+        "tags": [
+          "monitoring"
         ]
       }
     },
@@ -4475,7 +5092,7 @@
     },
     "/api/v1/score/return": {
       "post": {
-        "description": "Score a return the moment a customer asks for it.\n\nReturns a 0 to 100 risk score, a band, the action to take, and the top reasons.\nHigh-risk returns are put on hold and appear in the analyst review queue.",
+        "description": "Score a return the moment a customer asks for it.\n\nReturns a 0 to 100 risk score, a band, the action to take, and the top reasons.\nHigh-risk returns are put on hold and appear in the analyst review queue.\n\nRate limited per caller: RATE_LIMIT_SCORE_SERVICE for the checkout service\n(X-API-Key, default 3000 a minute), RATE_LIMIT_SCORE_USER for people (default 60).",
         "operationId": "score_return_endpoint_api_v1_score_return_post",
         "parameters": [
           {
@@ -4539,6 +5156,9 @@
           },
           "422": {
             "description": "Request is invalid (wrong customer, not delivered, ...)"
+          },
+          "429": {
+            "description": "Too many requests from this caller; see Retry-After"
           }
         },
         "security": [
