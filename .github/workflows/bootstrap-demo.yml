@@ -1,0 +1,103 @@
+# "Bootstrap live demo": fills the cloud database and publishes the trained model.
+# Run it by hand: GitHub > Actions > Bootstrap live demo > Run workflow.
+#
+# Run it once after creating the Neon database, and again whenever you want a fresh
+# demo (it EMPTIES the tables first, so analyst verdicts on the live site are lost).
+#
+# What it does, the same as `docker compose --profile setup run --rm setup` locally:
+#   1. download the Olist data and simulate returns and fraud
+#   2. train the models (Optuna trials per model: input below)
+#   3. create the tables in Neon, load the data, create the demo logins,
+#      score the test months so the review queue has cases
+#   4. upload models/ as models.tar.gz to the GitHub Release "model-latest"
+#      (the API downloads it on start, see MODEL_BUNDLE_URL in render.yaml)
+#   5. redeploy the API on Render so it loads the new model
+#
+# Needs repository secrets DATABASE_URL (Neon) and RENDER_DEPLOY_HOOK_URL (optional).
+name: Bootstrap live demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      trials:
+        description: "Optuna trials per model (10 takes about 10 minutes, 40 reproduces docs/results)"
+        default: "10"
+        required: true
+
+concurrency:
+  group: bootstrap-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: write # to create the release and upload the model file
+
+jobs:
+  bootstrap:
+    name: Train, seed Neon, publish model
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ENVIRONMENT: production
+      DEMO_MODE: "true" # allows the public demo logins
+      # Only used to pass the settings check; the API has its own JWT_SECRET on Render.
+      JWT_SECRET: bootstrap-job-${{ github.run_id }}-${{ github.run_attempt }}-not-used-for-tokens
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the DATABASE_URL secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the Neon connection string as the repository secret DATABASE_URL (docs/deploy.md, step 4)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major tag, so pin the full version
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: |
+          (cd ml && uv sync --frozen --no-dev)
+          (cd backend && uv sync --frozen --no-dev)
+
+      - name: 1. Download data and simulate returns
+        working-directory: ml
+        run: |
+          uv run --no-sync python -m returnguard_ml.data.download
+          uv run --no-sync python -m returnguard_ml.data.simulate
+
+      - name: 2. Train the models
+        working-directory: ml
+        run: >-
+          uv run --no-sync python -m returnguard_ml.model.train
+          --trials "${{ inputs.trials }}" --no-mlflow --out ../models/model_comparison.md
+          --compare-dir ../models/compare --report-json ../models/evaluation_report.json
+
+      - name: 3. Fill the Neon database
+        working-directory: backend
+        run: |
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync python -m app.db.seed
+          uv run --no-sync python -m app.jobs.create_user --demo
+          uv run --no-sync python -m app.jobs.score_returns
+
+      - name: 4. Publish models.tar.gz to the "model-latest" release
+        run: |
+          tar -C models -czf models.tar.gz .
+          ls -lh models.tar.gz
+          if ! gh release view model-latest >/dev/null 2>&1; then
+            gh release create model-latest --latest=false --title "Latest trained model" \
+              --notes "Trained models for the live demo (models/ as a .tar.gz). Rebuilt by the 'Bootstrap live demo' workflow."
+          fi
+          gh release upload model-latest models.tar.gz --clobber
+
+      - name: 5. Redeploy the API so it loads the new model
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL not set yet: skip. Deploy the API on Render after this run."
+          else
+            curl --fail --silent --show-error -X POST "${RENDER_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}"
+          fi

@@ -1,6 +1,42 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { pingHealth } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Button, Field, Input } from "../components/ui";
+
+const DEMO_LOGINS = [
+  { role: "Analyst", email: "analyst@returnguard.dev", password: "analyst-demo-pass" },
+  { role: "Admin", email: "admin@returnguard.dev", password: "admin-demo-pass" },
+] as const;
+
+// How long the health check may take before we say the server is waking up.
+const WAKE_NOTICE_AFTER_MS = 2500;
+
+/** Free hosting stops the API when nobody uses it; the first request wakes it (~1 min). */
+function useServerWaking(): boolean {
+  const [waking, setWaking] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let done = false;
+    const timer = window.setTimeout(() => {
+      if (!done) setWaking(true);
+    }, WAKE_NOTICE_AFTER_MS);
+    async function poll() {
+      while (!controller.signal.aborted) {
+        if (await pingHealth(controller.signal)) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+      }
+      done = true;
+      window.clearTimeout(timer);
+      if (!controller.signal.aborted) setWaking(false);
+    }
+    void poll();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return waking;
+}
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -8,6 +44,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const waking = useServerWaking();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -52,6 +89,12 @@ export function LoginPage() {
         <form onSubmit={onSubmit} className="w-full max-w-[340px]" noValidate>
           <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Log in</h1>
           <p className="mt-1 mb-6 text-[13px] text-muted">Analyst and admin accounts only.</p>
+          {waking && (
+            <p role="status" className="mb-4 rounded-ui border border-line bg-surface px-3 py-2 text-[13px] text-muted">
+              Starting the server. The demo runs on free hosting that sleeps when idle, so the first visit can take
+              up to a minute.
+            </p>
+          )}
           <div className="flex flex-col gap-4">
             <Field label="Email" htmlFor="email">
               <Input
@@ -82,10 +125,28 @@ export function LoginPage() {
               {busy ? "Checking..." : "Log in"}
             </Button>
           </div>
-          <p className="mt-6 text-xs leading-relaxed text-muted">
-            Local demo: <span className="num">analyst@returnguard.dev</span> /{" "}
-            <span className="num">analyst-demo-pass</span>
-          </p>
+          <div className="mt-6 text-xs leading-relaxed text-muted">
+            <p>Demo accounts (synthetic data):</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {DEMO_LOGINS.map((demo) => (
+                <li key={demo.email} className="flex items-center justify-between gap-2">
+                  <span>
+                    <span className="num">{demo.email}</span> / <span className="num">{demo.password}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 text-accent underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setEmail(demo.email);
+                      setPassword(demo.password);
+                    }}
+                  >
+                    Use {demo.role.toLowerCase()}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </form>
       </div>
     </div>

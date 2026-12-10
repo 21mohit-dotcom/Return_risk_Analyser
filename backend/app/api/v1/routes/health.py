@@ -31,6 +31,8 @@ CheckStatus = Literal["ok", "error"]
 class HealthResponse(BaseModel):
     status: Literal["ok"]
     environment: str
+    # Git commit of the running code, when the host tells us (Render does).
+    commit: str | None = None
 
 
 class ReadinessResponse(BaseModel):
@@ -44,7 +46,7 @@ class ReadinessResponse(BaseModel):
 
 @router.get("/health")
 def liveness() -> HealthResponse:
-    return HealthResponse(status="ok", environment=settings.environment)
+    return HealthResponse(status="ok", environment=settings.environment, commit=settings.git_commit)
 
 
 def _check_redis() -> CheckStatus:

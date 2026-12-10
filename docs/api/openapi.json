@@ -811,6 +811,17 @@
       },
       "HealthResponse": {
         "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
           "environment": {
             "title": "Environment",
             "type": "string"

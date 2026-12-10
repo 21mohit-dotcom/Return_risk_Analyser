@@ -4,7 +4,9 @@
 return request from 0 to 100 for abuse risk, explains *why* with the top reasons,
 and gives fraud analysts a ranked review queue.
 
-> Status: **Phase 4 (analyst dashboard)**. Live demo and architecture diagram arrive in later phases.
+> Status: **Phase 5 (deploy and CI/CD)**. Hosting: API on Render, dashboard on Vercel,
+> Postgres on Neon, Redis on Upstash, deploys by GitHub Actions after CI passes.
+> How to put it online: [docs/deploy.md](docs/deploy.md).
 
 ## The problem
 

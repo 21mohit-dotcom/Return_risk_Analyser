@@ -1,0 +1,42 @@
+# Render "Blueprint": tells Render how to run the API. Render reads this file when
+# you click New > Blueprint and pick this repository (see docs/deploy.md).
+#
+# Free plan: 512 MB RAM, sleeps after 15 minutes without traffic, wakes on the next
+# request in about a minute. The API uses about 300 MB with every model loaded.
+services:
+  - type: web
+    name: returnguard-api
+    runtime: docker
+    plan: free
+    region: singapore # close to India; Neon and Upstash should use the same region
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: . # the API image also installs the ml/ package, so build from the root
+    healthCheckPath: /api/v1/health
+    # GitHub Actions deploys (.github/workflows/deploy.yml) only after CI is green,
+    # so Render does not deploy on every push by itself.
+    autoDeployTrigger: "off"
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PORT # the port uvicorn listens on (backend/Dockerfile)
+        value: "8000"
+      - key: LOG_LEVEL
+        value: INFO
+      # Long random secret for signing login tokens, created by Render once.
+      - key: JWT_SECRET
+        generateValue: true
+      # Public demo logins (analyst@returnguard.dev / admin@returnguard.dev).
+      - key: DEMO_MODE
+        value: "true"
+      # The trained models, uploaded by the "Bootstrap live demo" workflow.
+      - key: MODEL_BUNDLE_URL
+        value: https://github.com/21mohit-dotcom/Return_risk_Analyser/releases/download/model-latest/models.tar.gz
+      # sync: false = Render asks you to paste these when you create the Blueprint.
+      - key: DATABASE_URL # Neon connection string
+        sync: false
+      - key: REDIS_URL # Upstash rediss:// URL
+        sync: false
+      - key: CORS_ORIGINS # your Vercel address, e.g. https://returnguard.vercel.app
+        sync: false
+      - key: SERVICE_API_KEYS # JSON list of keys for machine callers, e.g. ["a-long-random-key"]
+        sync: false

@@ -1,7 +1,7 @@
 """Create (or update) a dashboard user.
 
     uv run python -m app.jobs.create_user --email ana@shop.com --name "Ana" --role analyst
-    uv run python -m app.jobs.create_user --demo     # local only: two demo logins
+    uv run python -m app.jobs.create_user --demo     # two demo logins (local, or DEMO_MODE=true)
 
 The password is asked for without showing it on screen (getpass).
 """
@@ -50,13 +50,13 @@ def main() -> None:
     parser.add_argument("--email")
     parser.add_argument("--name", default="")
     parser.add_argument("--role", choices=ROLES, default="analyst")
-    parser.add_argument("--demo", action="store_true", help="create the demo users (local)")
+    parser.add_argument("--demo", action="store_true", help="create the demo users")
     args = parser.parse_args()
 
     with SessionLocal() as db:
         if args.demo:
-            if settings.environment not in {"local", "test"}:
-                parser.error("--demo is only allowed when ENVIRONMENT is local or test")
+            if settings.environment not in {"local", "test"} and not settings.demo_mode:
+                parser.error("--demo needs ENVIRONMENT local/test, or DEMO_MODE=true")
             for email, name, role, password in DEMO_USERS:
                 upsert_user(db, email, name, role, password)
                 print(f"{role:<8} {email}  password: {password}")

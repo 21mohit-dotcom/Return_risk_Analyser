@@ -39,10 +39,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 # Never run as root inside a container.
 RUN useradd --create-home --uid 1000 appuser
 COPY --from=builder --chown=appuser:appuser /app/backend /app/backend
+# Empty, writable models/ folder: the API downloads the model here on a cloud host.
+RUN mkdir -p /app/models && chown appuser:appuser /app/models
 USER appuser
 
 # The trained model is read from /app/models/returnguard_model.joblib (MODEL_PATH).
-# docker compose mounts ./models there; Phase 5 bakes the file into the image.
+# docker compose mounts ./models there. On Render the folder starts empty and the API
+# downloads it once at startup from MODEL_BUNDLE_URL (see app/ml/bundle.py).
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"

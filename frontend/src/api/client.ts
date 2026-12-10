@@ -2,7 +2,8 @@
 // It adds the login token, turns error responses into readable messages, and
 // tells the app to log out when the token has expired (HTTP 401).
 
-const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
+// Empty in development (Vite forwards /api). On Vercel: the Render address of the API.
+const BASE = `${(import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "")}/api/v1`;
 const TOKEN_KEY = "returnguard.token";
 
 let token: string | null = sessionStorage.getItem(TOKEN_KEY);
@@ -43,7 +44,9 @@ export function errorMessage(status: number, body: unknown): string {
       })
       .join("; ");
   }
-  if (status >= 500) return "The API had a problem. Check `docker compose logs api`.";
+  if (status >= 500) {
+    return import.meta.env.DEV ? "The API had a problem. Check `docker compose logs api`." : "The server had a problem. Try again in a moment.";
+  }
   return `Request failed (HTTP ${status}).`;
 }
 
@@ -59,6 +62,16 @@ export function withQuery(path: string, query?: Query): string {
   return qs ? `${path}?${qs}` : path;
 }
 
+/** True once the API answers its liveness check. Used to notice a sleeping free-tier server. */
+export async function pingHealth(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(`${BASE}/health`, { signal });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -66,7 +79,12 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   try {
     response = await fetch(`${BASE}${path}`, { ...init, headers });
   } catch {
-    throw new ApiError(0, "Cannot reach the API. Is `docker compose up` running?");
+    throw new ApiError(
+      0,
+      import.meta.env.DEV
+        ? "Cannot reach the API. Is `docker compose up` running?"
+        : "Cannot reach the server. It may be starting up; try again in a minute.",
+    );
   }
   if (response.status === 401 && token) {
     setToken(null);

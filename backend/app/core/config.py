@@ -8,12 +8,13 @@ the environment, never in code, so the same Docker image runs locally, in CI
 and in production with different settings.
 """
 
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-secret-change-me-in-production-0123456789"  # noqa: S105
 # repo_root/models/returnguard_model.joblib, where ml/ saves the trained model.
@@ -26,6 +27,11 @@ class Settings(BaseSettings):
     app_name: str = "ReturnGuard API"
     environment: Literal["local", "test", "staging", "production"] = "local"
     log_level: str = "INFO"
+    # Which git commit is running. Render sets RENDER_GIT_COMMIT by itself; the deploy
+    # workflow's smoke test waits until /health shows the commit it just deployed.
+    git_commit: str | None = Field(
+        default=None, validation_alias=AliasChoices("GIT_COMMIT", "RENDER_GIT_COMMIT")
+    )
 
     # `postgresql+psycopg` tells SQLAlchemy to use the psycopg 3 driver.
     database_url: str = Field(
@@ -33,8 +39,20 @@ class Settings(BaseSettings):
     )
     redis_url: str = "redis://localhost:6379/0"
 
-    # Comma-separated list of frontend origins allowed to call the API (CORS).
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # Frontend origins allowed to call the API (CORS). Either a JSON list
+    # '["https://a.com"]' or plain comma-separated text 'https://a.com,https://b.com'.
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    # Optional pattern for extra origins, e.g. Vercel preview links of one project:
+    # https://returnguard-[a-z0-9-]+\.vercel\.app
+    cors_origin_regex: str | None = None
+
+    # ---------- Live demo (Phase 5) ----------
+    # Allows `create_user --demo` (the public demo logins) outside local/test.
+    demo_mode: bool = False
+    # A .tar.gz of the models/ folder (a GitHub Release asset). If set and the model
+    # file is missing at startup, the API downloads it once. Hosting disks are empty
+    # on every start, and the model is too big to keep in git.
+    model_bundle_url: str | None = None
 
     # ---------- Auth (Phase 3) ----------
     # Secret used to sign login tokens (JWT). Anyone who knows it can forge a token,
@@ -44,7 +62,8 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60 * 8  # one analyst shift
     # Keys for machine callers (the checkout / returns service) of POST /score/return,
     # sent in the X-API-Key header. Empty list = no machine access.
-    service_api_keys: list[str] = []
+    # Like CORS_ORIGINS: a JSON list or comma-separated text.
+    service_api_keys: Annotated[list[str], NoDecode] = []
 
     # ---------- Scoring (Phase 3) ----------
     # The file `make train` writes. If it is missing, the API still works and scores
@@ -61,6 +80,41 @@ class Settings(BaseSettings):
     medium_band_ratio: float = 0.5
     # How long a customer's history stays in Redis before it is read from Postgres again.
     feature_cache_seconds: int = 600
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        """Accept the URL exactly as Neon/Render/Heroku show it.
+
+        They print `postgres://` or `postgresql://`; SQLAlchemy would then look for
+        the old psycopg2 driver. We use psycopg 3, so the scheme is rewritten.
+        """
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value.removeprefix(prefix)
+        return value
+
+    @field_validator("cors_origins", "service_api_keys", mode="before")
+    @classmethod
+    def _split_list(cls, value: object) -> object:
+        """Read a list from '["a", "b"]' or from plain text 'a, b' (easier to paste)."""
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                return json.loads(text)
+            return [part.strip() for part in text.split(",") if part.strip()]
+        return value
+
+    @field_validator("cors_origins", mode="after")
+    @classmethod
+    def _no_trailing_slash(cls, value: list[str]) -> list[str]:
+        # Browsers send "https://x.vercel.app"; a pasted "https://x.vercel.app/" would never match.
+        return [origin.rstrip("/") for origin in value]
+
+    @field_validator("cors_origin_regex", "model_bundle_url", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @model_validator(mode="after")
     def _no_dev_secret_in_production(self) -> Self:
