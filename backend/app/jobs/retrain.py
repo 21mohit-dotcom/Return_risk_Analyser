@@ -83,6 +83,13 @@ def _metrics(m: dict[str, float]) -> HoldoutMetrics:
         total_cost=m["total_cost"],
         fraud_refunds_lost=m["fraud_refunds_lost"],
         threshold=m["threshold"],
+        fraud_caught=int(m["fraud_caught"]),
+        fraud_missed=int(m["fraud_missed"]),
+        false_alarms=int(m["false_alarms"]),
+        held=int(m["held"]),
+        fraud_refunds_saved=m["fraud_refunds_saved"],
+        review_cost=m["review_cost"],
+        friction_cost=m["friction_cost"],
     )
 
 

@@ -426,6 +426,14 @@ export interface HoldoutMetrics {
   total_cost: number;
   fraud_refunds_lost: number;
   threshold: number;
+  // Recorded since the results page was added; older runs leave them out.
+  fraud_caught?: number | null;
+  fraud_missed?: number | null;
+  false_alarms?: number | null;
+  held?: number | null;
+  fraud_refunds_saved?: number | null;
+  review_cost?: number | null;
+  friction_cost?: number | null;
 }
 
 export interface RunModel {

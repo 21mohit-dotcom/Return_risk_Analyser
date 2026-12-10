@@ -160,6 +160,14 @@ def evaluate(model: ReturnRiskModel, holdout: pd.DataFrame) -> dict[str, float]:
         "total_cost": money["total_cost"],
         "fraud_refunds_lost": money["fraud_refunds_lost"],
         "threshold": model.threshold,
+        # Plain counts and money parts, so the dashboard can say "caught 4 more frauds".
+        "fraud_caught": float((y.astype(bool) & (p >= model.threshold)).sum()),
+        "fraud_missed": float((y.astype(bool) & (p < model.threshold)).sum()),
+        "false_alarms": float((~y.astype(bool) & (p >= model.threshold)).sum()),
+        "held": money["flagged"],
+        "fraud_refunds_saved": money["fraud_refunds_saved"],
+        "review_cost": money["review_cost"],
+        "friction_cost": money["friction_cost"],
     }
 
 

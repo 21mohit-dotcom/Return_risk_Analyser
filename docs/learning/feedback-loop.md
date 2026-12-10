@@ -159,6 +159,27 @@ Then open http://localhost:5173/model?tab=retraining.
 Want to see the gate react to label quality? Run `demo_reviews` again with
 `--error-rate 0` or `--error-rate 0.2` and retrain with `--force`.
 
+## 9b. The Retraining results page (`/retraining`)
+
+Analysts and admins both see it in the top menu. It answers one question in
+plain words: did the last retrain help or hurt, and what did we do about it?
+
+- **The sentence at the top** is built from the run (`frontend/src/lib/retrainStory.ts`):
+  frauds caught (new minus old), total cost (new minus old), and the reason from
+  the failed rules. "but" when one got better and the other worse.
+- **Three big numbers**: change in frauds caught, change in total cost, and the
+  money effect of the decision. Switched in: R$ saved. Kept: R$ of extra cost
+  avoided (or, if the new model was cheaper but failed the ranking rule, the
+  saving given up).
+- **Old vs new bars** for frauds caught, frauds missed, honest customers held,
+  money lost to missed fraud, total cost and PR-AUC.
+- **Counts** (`fraud_caught`, `fraud_missed`, `false_alarms`, `held`) are now
+  saved in `runs.json`. Older runs do not have them, so the page rebuilds them
+  from recall x holdout fraud and hold rate x holdout rows.
+
+Interview line: "Every retrain is reported in business terms, frauds caught and
+R$, not only PR-AUC, so a non-ML person can see the effect, good or bad."
+
 ## 10. Interview questions to practise
 
 1. *Why not just retrain on everything and ship it?* Because a new model can be

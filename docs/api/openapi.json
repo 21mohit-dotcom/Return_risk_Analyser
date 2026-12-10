@@ -830,9 +830,80 @@
       },
       "HoldoutMetrics": {
         "properties": {
+          "false_alarms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Honest returns held",
+            "title": "False Alarms"
+          },
+          "fraud_caught": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fraud returns held at the threshold",
+            "title": "Fraud Caught"
+          },
+          "fraud_missed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fraud returns let through",
+            "title": "Fraud Missed"
+          },
           "fraud_refunds_lost": {
             "title": "Fraud Refunds Lost",
             "type": "number"
+          },
+          "fraud_refunds_saved": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraud Refunds Saved"
+          },
+          "friction_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R$ of goodwill lost on honest holds",
+            "title": "Friction Cost"
+          },
+          "held": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All returns held",
+            "title": "Held"
           },
           "hold_rate": {
             "title": "Hold Rate",
@@ -867,6 +938,18 @@
               }
             ],
             "title": "Recall At 80 Precision"
+          },
+          "review_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R$ of analyst time on held returns",
+            "title": "Review Cost"
           },
           "roc_auc": {
             "anyOf": [
