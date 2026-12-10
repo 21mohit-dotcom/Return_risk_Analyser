@@ -1,0 +1,2 @@
+locust==2.48.0
+psycopg[binary]==3.3.10

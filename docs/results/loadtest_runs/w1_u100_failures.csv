@@ -1,0 +1,6 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /auth/login,HTTPError('429 Client Error: Too Many Requests for url: POST /auth/login'),45,2026-12-10T20:37:43Z,2026-12-10T20:38:42Z
+GET,GET /customers,"ConnectionResetError(104, 'Connection reset by peer')",1,2026-12-10T20:39:29Z,2026-12-10T20:39:29Z
+GET,GET /review-queue,"ConnectionResetError(104, 'Connection reset by peer')",4,2026-12-10T20:39:10Z,2026-12-10T20:39:29Z
+GET,GET /analytics/summary,"ConnectionResetError(104, 'Connection reset by peer')",1,2026-12-10T20:39:10Z,2026-12-10T20:39:10Z
+GET,GET /monitoring/api,"ConnectionResetError(104, 'Connection reset by peer')",1,2026-12-10T20:39:14Z,2026-12-10T20:39:14Z

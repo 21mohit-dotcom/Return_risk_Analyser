@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { get, send } from "./client";
 import type {
   Activity,
+  ApiHealth,
   Band,
   CaseStatus,
   CategoryReasonCell,
@@ -12,6 +13,7 @@ import type {
   CustomerDetail,
   CustomerListItem,
   Decision,
+  DriftReport,
   EvaluationReport,
   GroupStat,
   Page,
@@ -221,5 +223,32 @@ export function useRetraining() {
     queryKey: ["model", "retraining"],
     queryFn: () => get<RetrainingOverview>("/model/retraining"),
     staleTime: 60_000,
+  });
+}
+
+/** API health for the last few minutes. Refreshed every 15 seconds while the page is open. */
+export function useApiHealth(windowMinutes: number) {
+  return useQuery({
+    queryKey: ["monitoring", "api", windowMinutes],
+    queryFn: () => get<ApiHealth>("/monitoring/api", { window_minutes: windowMinutes }),
+    refetchInterval: 15_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Drift moves over days, so the server caches it for a minute; "Check now" skips the cache. */
+export function useDrift() {
+  return useQuery({
+    queryKey: ["monitoring", "drift"],
+    queryFn: () => get<DriftReport>("/monitoring/drift"),
+    staleTime: 60_000,
+  });
+}
+
+export function useRefreshDrift() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => get<DriftReport>("/monitoring/drift", { refresh: true }),
+    onSuccess: (report) => client.setQueryData(["monitoring", "drift"], report),
   });
 }

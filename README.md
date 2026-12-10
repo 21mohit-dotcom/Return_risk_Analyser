@@ -105,6 +105,7 @@ Endpoint list: [`backend/README.md`](backend/README.md). Full spec:
 backend/    FastAPI service, SQLAlchemy models, Alembic migrations, tests
 frontend/   React + TypeScript analyst dashboard (Phase 4)
 ml/         Data download and simulator, features, rule baseline, models
+loadtest/   Locust load test (Phase 6)
 data/       Downloaded and generated data (not committed)
 docs/       Design notes and learning guides
 .github/    CI workflows
@@ -192,6 +193,29 @@ Analysts land straight on the review queue.
 React 19 + TypeScript + Vite, TanStack Query for server data, Tailwind CSS v4,
 Recharts. Design decisions and the AI-look self-check: [`frontend/DESIGN.md`](frontend/DESIGN.md).
 Beginner walkthrough: [`docs/learning/phase-4-dashboard.md`](docs/learning/phase-4-dashboard.md).
+
+## Phase 6: monitoring, rate limiting and load testing
+
+![Health page: API health and model drift in plain language](docs/images/dashboard-health.png)
+
+- **Metrics**: `GET /metrics` in Prometheus format: requests, errors and latency
+  per endpoint (route templates, so no label explosion), 429s, scores by band,
+  live model, drift. Optional Prometheus + Grafana with a ready dashboard and 5 alert
+  rules: `docker compose --profile monitoring up -d prometheus grafana`
+  (Grafana on http://localhost:3000, admin / admin).
+- **Health page** (`/health`, analysts and admins): is the API working (errors,
+  refused requests, p50/p95, requests per minute, busiest endpoints, scoring in the
+  last 24 hours), and is the model still seeing the same kind of returns (PSI drift
+  of the score and every model input, reference period vs latest returns).
+- **Rate limiting**: per caller (API key, user or IP) in a Redis moving window,
+  429 with `Retry-After`; login 10/min per IP, scoring 3000/min for the checkout
+  service and 60/min for people, 300/min elsewhere; falls back to memory if Redis
+  is down.
+- **Load test**: Locust (`loadtest/`), checkout traffic plus analysts. Results:
+  [`docs/results/load_test.md`](docs/results/load_test.md).
+
+Beginner guide with interview answers:
+[`docs/learning/phase-6-monitoring.md`](docs/learning/phase-6-monitoring.md).
 
 ## Data disclaimer
 

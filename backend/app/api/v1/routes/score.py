@@ -5,6 +5,8 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Response
 
 from app.api.deps import Cache, Comparison, CurrentUser, DbSession, Scorer, scoring_caller
+from app.core import metrics
+from app.core.rate_limit import DefaultLimit, ScoreLimit
 from app.db.session import engine
 from app.schemas.compare import Comparison as ComparisonOut
 from app.schemas.score import ScoreRequest, ScoreResponse
@@ -21,10 +23,12 @@ def _refresh_customer(customer_id: int) -> None:
 
 @router.post(
     "/return",
+    dependencies=[ScoreLimit],
     responses={
         404: {"description": "Order item not found"},
         409: {"description": "Item already returned"},
         422: {"description": "Request is invalid (wrong customer, not delivered, ...)"},
+        429: {"description": "Too many requests from this caller; see Retry-After"},
     },
 )
 def score_return_endpoint(
@@ -51,10 +55,16 @@ def score_return_endpoint(
 
     Returns a 0 to 100 risk score, a band, the action to take, and the top reasons.
     High-risk returns are put on hold and appear in the analyst review queue.
+
+    Rate limited per caller: RATE_LIMIT_SCORE_SERVICE for the checkout service
+    (X-API-Key, default 3000 a minute), RATE_LIMIT_SCORE_USER for people (default 60).
     """
     outcome = score_return(
         db, scorer, cache, body, idempotency_key=idempotency_key, dry_run=dry_run
     )
+    result = outcome.response
+    mode = "replayed" if outcome.replayed else "dry_run" if dry_run else "saved"
+    metrics.observe_score(result.band, result.scorer, result.score, mode)
     if outcome.replayed:
         response.headers["Idempotent-Replayed"] = "true"
     elif not dry_run:
@@ -66,6 +76,7 @@ def score_return_endpoint(
 
 @router.post(
     "/compare",
+    dependencies=[DefaultLimit],
     responses={
         404: {"description": "Order item not found"},
         409: {"description": "Item already returned"},

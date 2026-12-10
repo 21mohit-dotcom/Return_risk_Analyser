@@ -15,6 +15,7 @@ const ANALYST_LINKS: NavItem[] = [
   { to: "/analytics", label: "Analytics" },
   { to: "/model", label: "Model" },
   { to: "/retraining", label: "Retraining" },
+  { to: "/health", label: "Health" },
   { to: "/rules", label: "Rules" },
   { to: "/score", label: "Sandbox" },
 ];
@@ -27,6 +28,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: "/analytics", label: "Analytics" },
   { to: "/model", label: "Model" },
   { to: "/retraining", label: "Retraining" },
+  { to: "/health", label: "Health" },
   { to: "/rules", label: "Rules" },
   { to: "/score", label: "Sandbox" },
 ];

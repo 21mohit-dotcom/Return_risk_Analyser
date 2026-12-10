@@ -36,6 +36,13 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 API_KEY = "test-service-key"
 
 
+@pytest.fixture(autouse=True)
+def _no_rate_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests log in and score far faster than any person; tests/test_rate_limit.py
+    switches limits back on with a fresh in-memory counter."""
+    monkeypatch.setattr(settings, "rate_limit_enabled", False)
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     with TestClient(create_app()) as c:
