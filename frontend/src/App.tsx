@@ -14,6 +14,7 @@ const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ 
 const AdminConsole = lazy(() => import("./pages/AdminConsole").then((m) => ({ default: m.AdminConsole })));
 const ModelPage = lazy(() => import("./pages/ModelPage").then((m) => ({ default: m.ModelPage })));
 const RetrainingPage = lazy(() => import("./pages/RetrainingPage").then((m) => ({ default: m.RetrainingPage })));
+const MonitoringPage = lazy(() => import("./pages/MonitoringPage").then((m) => ({ default: m.MonitoringPage })));
 const CustomerPage = lazy(() => import("./pages/CustomerPage").then((m) => ({ default: m.CustomerPage })));
 
 export function App() {
@@ -30,6 +31,7 @@ export function App() {
         <Route path="analytics" element={<Suspense><AnalyticsPage /></Suspense>} />
         <Route path="model" element={<Suspense><ModelPage /></Suspense>} />
         <Route path="retraining" element={<Suspense><RetrainingPage /></Suspense>} />
+        <Route path="health" element={<Suspense><MonitoringPage /></Suspense>} />
         <Route path="rules" element={<RulesPage />} />
         <Route path="score" element={<ScorePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

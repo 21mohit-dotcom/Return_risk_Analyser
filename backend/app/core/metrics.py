@@ -143,7 +143,7 @@ RECENT = RecentRequests()
 
 # Paths not worth counting: the metrics scrape itself and the liveness probe would
 # otherwise be most of the traffic on a quiet system.
-UNTRACKED_PATHS = frozenset({"/metrics", "/api/v1/health"})
+UNTRACKED_PATHS = frozenset({"/metrics", "/api/v1/health", "/api/v1/health/ready"})
 
 
 def observe_request(route: str, method: str, status: int, seconds: float) -> None:
