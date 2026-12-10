@@ -146,6 +146,8 @@ def test_retrain_fits_a_challenger_of_the_same_family(
     assert 0 < out.challenger.threshold <= 1.01
     for m in (out.champion_metrics, out.challenger_metrics):
         assert 0 <= m["pr_auc"] <= 1 and m["total_cost"] >= 0
+        assert m["fraud_caught"] + m["fraud_missed"] == out.rows["holdout"]["fraud"]
+        assert m["held"] == m["fraud_caught"] + m["false_alarms"]
     assert out.rows["holdout"]["rows"] > 0 and out.rows["train"]["rows"] > 0
 
 

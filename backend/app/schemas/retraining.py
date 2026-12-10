@@ -14,6 +14,14 @@ class HoldoutMetrics(BaseModel):
     total_cost: float
     fraud_refunds_lost: float
     threshold: float
+    # Added after the first runs were recorded, so older entries in runs.json lack them.
+    fraud_caught: int | None = Field(None, description="Fraud returns held at the threshold")
+    fraud_missed: int | None = Field(None, description="Fraud returns let through")
+    false_alarms: int | None = Field(None, description="Honest returns held")
+    held: int | None = Field(None, description="All returns held")
+    fraud_refunds_saved: float | None = None
+    review_cost: float | None = Field(None, description="R$ of analyst time on held returns")
+    friction_cost: float | None = Field(None, description="R$ of goodwill lost on honest holds")
 
 
 class RunModel(BaseModel):

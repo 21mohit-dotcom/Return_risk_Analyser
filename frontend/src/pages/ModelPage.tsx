@@ -871,8 +871,8 @@ function HeadToHead({ run }: { run: RetrainRun }) {
         </thead>
         <tbody>
           {METRIC_ROWS.map(([label, key, kind]) => {
-            const a = run.champion.metrics[key];
-            const b = run.challenger.metrics[key];
+            const a = run.champion.metrics[key] ?? null;
+            const b = run.challenger.metrics[key] ?? null;
             return (
               <tr key={key} className={cx(row, key === "pr_auc" || key === "total_cost" ? "font-medium" : undefined)}>
                 <td className={td}>{label}</td>
