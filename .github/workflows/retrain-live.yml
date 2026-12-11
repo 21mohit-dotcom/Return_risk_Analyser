@@ -1,0 +1,92 @@
+# "Retrain live model": the live site's version of `docker compose run --rm retrain`.
+# Run it by hand: GitHub > Actions > Retrain live model > Run workflow.
+#
+# Unlike "Bootstrap live demo" it keeps the live data: it only reads the analyst
+# verdicts made on the live site and retrains the current model with them.
+#
+#   1. download the live model bundle (release "model-latest") into models/
+#   2. run app.jobs.retrain against the Neon database: train a challenger with the
+#      analyst verdicts, compare it with the champion on the holdout, promote it only
+#      if it is not worse (same gate as locally)
+#   3. upload models/ again (new model if promoted, plus retraining/runs.json for the
+#      dashboard's Retraining page), then redeploy the API so it loads them
+#
+# Needs repository secrets DATABASE_URL and RENDER_DEPLOY_HOOK_URL (optional).
+name: Retrain live model
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "promote = swap in the new model if it is not worse; dry-run = only compare"
+        type: choice
+        options: [promote, dry-run]
+        default: promote
+      force:
+        description: "Run even with fewer than 20 new analyst verdicts"
+        type: boolean
+        default: false
+
+concurrency:
+  group: bootstrap-demo # never at the same time as a bootstrap: both rewrite the model release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # to upload the new model bundle
+
+jobs:
+  retrain:
+    name: Retrain with live analyst verdicts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ENVIRONMENT: production
+      JWT_SECRET: retrain-job-${{ github.run_id }}-${{ github.run_attempt }}-not-used-for-tokens
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the DATABASE_URL secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the Neon connection string as the repository secret DATABASE_URL"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # setup-uv publishes no major tag, so pin the full version
+        with:
+          enable-cache: true
+
+      - name: Install
+        working-directory: backend
+        run: uv sync --frozen --no-dev
+
+      - name: 1. Download the live model
+        run: |
+          mkdir -p models
+          gh release download model-latest --pattern models.tar.gz --output models.tar.gz
+          tar -C models -xzf models.tar.gz
+          ls -la models models/retraining 2>/dev/null || true
+
+      - name: 2. Retrain and compare
+        working-directory: backend
+        run: >-
+          uv run --no-sync python -m app.jobs.retrain
+          ${{ inputs.mode == 'dry-run' && '--dry-run' || '' }}
+          ${{ inputs.force && '--force' || '' }}
+
+      - name: 3. Publish the result
+        run: |
+          tar -C models -czf models.tar.gz .
+          ls -lh models.tar.gz
+          gh release upload model-latest models.tar.gz --clobber
+
+      - name: 4. Redeploy the API so it loads the result
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL not set: redeploy the API on Render by hand."
+          else
+            curl --fail --silent --show-error -X POST "${RENDER_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}"
+          fi
