@@ -184,7 +184,8 @@ From now on every merge to `main` goes: **CI green > deploy > smoke test**, by i
 | I want to... | Do this |
 |---|---|
 | Ship a code change | Merge the PR. CI runs, then Deploy runs by itself. |
-| Retrain the model or reset the demo data | Actions > **Bootstrap live demo** > Run workflow. (It empties the tables.) |
+| Retrain with the verdicts made on the live site | Actions > **Retrain live model** > Run workflow. Keeps the live data; swaps the model only if it is not worse. Needs 20 new verdicts (or tick "force"). Results show on the Retraining page. |
+| Start over: new data, new model | Actions > **Bootstrap live demo** > Run workflow. (It empties the tables.) |
 | See API logs | Render > `returnguard-api` > **Logs** |
 | Check the live site by hand | `python scripts/smoke_test.py --api <API URL> --dashboard <DASHBOARD URL>` |
 | Deploy again without a code change | Actions > **Deploy** > Run workflow |
@@ -222,5 +223,5 @@ From now on every merge to `main` goes: **CI green > deploy > smoke test**, by i
   rule baseline if that fails, so the API never goes down because of the model.
 - **Free-tier trade-offs**: cold starts (about 1 minute) and a disk that is wiped on
   every restart. That is why the retrain job's promoted model on the live server lasts
-  only until the next restart; the real retrain path for the live demo is the
-  Bootstrap workflow. A paid plan with a persistent disk or object storage (S3) would fix both.
+  only until the next restart; on the live demo, retraining runs in GitHub Actions
+  instead (`retrain-live.yml`) and publishes the result to the model release. A paid plan with a persistent disk or object storage (S3) would fix both.
