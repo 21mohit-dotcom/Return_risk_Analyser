@@ -124,6 +124,6 @@ def start_job(mode: RunMode, new_labels: int, min_new_labels: int, actor: str) -
     _call(
         "POST",
         f"{_workflow_path()}/dispatches",
-        {"ref": settings.github_ref, "inputs": {"mode": mode, "force": False}},
+        {"ref": settings.retrain_workflow_ref, "inputs": {"mode": mode, "force": False}},
     )
     log.info("retraining run requested", extra={"mode": mode, "actor": actor})

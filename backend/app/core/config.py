@@ -58,7 +58,8 @@ class Settings(BaseSettings):
     github_actions_token: str | None = None
     github_repo: str = "21mohit-dotcom/Return_risk_Analyser"
     retrain_workflow: str = "retrain-live.yml"
-    github_ref: str = "main"
+    # Not "github_ref": GitHub Actions sets GITHUB_REF itself, which would override it.
+    retrain_workflow_ref: str = "main"
 
     # ---------- Auth (Phase 3) ----------
     # Secret used to sign login tokens (JWT). Anyone who knows it can forge a token,
