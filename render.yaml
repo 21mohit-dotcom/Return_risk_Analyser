@@ -45,5 +45,9 @@ services:
         sync: false
       - key: CORS_ORIGINS # your Vercel address, e.g. https://returnguard.vercel.app
         sync: false
+      # Optional: fine-grained GitHub token (Actions: read and write) for the dashboard's
+      # "Run retraining" button. Empty = the button is hidden.
+      - key: GITHUB_ACTIONS_TOKEN
+        sync: false
       - key: SERVICE_API_KEYS # JSON list of keys for machine callers, e.g. ["a-long-random-key"]
         sync: false

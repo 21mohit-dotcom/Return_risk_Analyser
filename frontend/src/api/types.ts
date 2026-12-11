@@ -570,3 +570,20 @@ export interface DriftReport {
   notes: string[];
   thresholds: { watch: number; drift: number };
 }
+
+/** One run of the "Retrain live model" GitHub Actions workflow. */
+export interface RetrainJob {
+  id: number;
+  status: string; // queued | in_progress | completed
+  conclusion: string | null; // success | failure | cancelled ... once completed
+  started_at: string;
+  url: string;
+  started_by: string | null;
+}
+
+export interface RetrainJobs {
+  enabled: boolean; // false when the server has no GitHub token (local setup)
+  workflow_url: string | null;
+  running: boolean;
+  jobs: RetrainJob[];
+}

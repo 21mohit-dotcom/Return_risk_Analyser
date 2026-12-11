@@ -1841,6 +1841,117 @@
         "title": "ReadinessResponse",
         "type": "object"
       },
+      "RetrainJob": {
+        "properties": {
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "success, failure, cancelled... once completed",
+            "title": "Conclusion"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started By"
+          },
+          "status": {
+            "description": "queued, in_progress or completed",
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "description": "The run's page on GitHub, with its full log",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "conclusion",
+          "started_at",
+          "url",
+          "started_by"
+        ],
+        "title": "RetrainJob",
+        "type": "object"
+      },
+      "RetrainJobRequest": {
+        "properties": {
+          "mode": {
+            "default": "promote",
+            "enum": [
+              "promote",
+              "dry-run"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "RetrainJobRequest",
+        "type": "object"
+      },
+      "RetrainJobs": {
+        "properties": {
+          "enabled": {
+            "description": "False when the server has no GitHub token (local setup)",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "jobs": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/RetrainJob"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "workflow_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Url"
+          }
+        },
+        "required": [
+          "enabled",
+          "workflow_url",
+          "running",
+          "jobs"
+        ],
+        "title": "RetrainJobs",
+        "type": "object"
+      },
       "RetrainPolicy": {
         "properties": {
           "calibration_share": {
@@ -4050,6 +4161,87 @@
           }
         ],
         "summary": "Get Retraining",
+        "tags": [
+          "model"
+        ]
+      }
+    },
+    "/api/v1/model/retraining/jobs": {
+      "get": {
+        "description": "Recent runs of the \"Retrain live model\" GitHub Actions workflow (live site only).",
+        "operationId": "get_retraining_jobs_api_v1_model_retraining_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrainJobs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Retraining Jobs",
+        "tags": [
+          "model"
+        ]
+      },
+      "post": {
+        "description": "Start a retraining run on GitHub Actions: retrain with the analyst reviews,\npromote only if not worse (\"promote\") or only compare (\"dry-run\"), then restart\nthe API with the result. The run takes about 10 minutes.",
+        "operationId": "start_retraining_job_api_v1_model_retraining_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrainJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrainJobs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Admins only"
+          },
+          "409": {
+            "description": "Off, a run is in progress, or too few new reviews"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "description": "GitHub refused or could not be reached"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Start Retraining Job",
         "tags": [
           "model"
         ]

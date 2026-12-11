@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     # file is missing at startup, the API downloads it once. Hosting disks are empty
     # on every start, and the model is too big to keep in git.
     model_bundle_url: str | None = None
+    # The dashboard's "Run retraining" button starts this GitHub Actions workflow.
+    # Needs a fine-grained token with "Actions: read and write" on the repo; empty = off.
+    github_actions_token: str | None = None
+    github_repo: str = "21mohit-dotcom/Return_risk_Analyser"
+    retrain_workflow: str = "retrain-live.yml"
+    github_ref: str = "main"
 
     # ---------- Auth (Phase 3) ----------
     # Secret used to sign login tokens (JWT). Anyone who knows it can forge a token,
@@ -139,7 +145,13 @@ class Settings(BaseSettings):
         # Browsers send "https://x.vercel.app"; a pasted "https://x.vercel.app/" would never match.
         return [origin.rstrip("/") for origin in value]
 
-    @field_validator("cors_origin_regex", "model_bundle_url", "metrics_token", mode="before")
+    @field_validator(
+        "cors_origin_regex",
+        "model_bundle_url",
+        "metrics_token",
+        "github_actions_token",
+        mode="before",
+    )
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
