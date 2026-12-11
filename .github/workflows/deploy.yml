@@ -1,0 +1,81 @@
+# Continuous Deployment: runs after the CI workflow finishes on main.
+# Only if every CI job is green, it asks Render (API) and Vercel (dashboard) to
+# deploy that commit, then checks that the live site really works (smoke test).
+#
+# Needs (Settings > Secrets and variables > Actions), see docs/deploy.md:
+#   secrets:   RENDER_DEPLOY_HOOK_URL, VERCEL_DEPLOY_HOOK_URL  (anyone with these can deploy)
+#   variables: LIVE_API_URL, LIVE_DASHBOARD_URL               (public addresses)
+# Until they are set, the deploy job says so and skips; it never fails.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button: deploy main again by hand
+
+# Never run two deploys at the same time; a newer one waits for the older one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy API and dashboard
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: ${{ vars.LIVE_DASHBOARD_URL }}
+    env:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+      LIVE_API_URL: ${{ vars.LIVE_API_URL }}
+      LIVE_DASHBOARD_URL: ${{ vars.LIVE_DASHBOARD_URL }}
+      # The commit CI tested (for a manual run: the newest commit on main).
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+
+      - name: Check the deploy secrets are set
+        id: secrets
+        run: |
+          missing=""
+          for name in RENDER_DEPLOY_HOOK_URL VERCEL_DEPLOY_HOOK_URL LIVE_API_URL; do
+            [ -z "${!name}" ] && missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Skipping deploy: add these first:$missing (see docs/deploy.md)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy the API on Render
+        if: steps.secrets.outputs.ready == 'true'
+        # Render builds this exact commit from backend/Dockerfile.
+        run: |
+          curl --fail --silent --show-error -X POST \
+            "${RENDER_DEPLOY_HOOK_URL}&ref=${COMMIT_SHA}" -o render.json
+          echo "Render deploy started: $(cat render.json)"
+
+      - name: Deploy the dashboard on Vercel
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          curl --fail --silent --show-error -X POST "${VERCEL_DEPLOY_HOOK_URL}" -o vercel.json.out
+          echo "Vercel deploy started: $(cat vercel.json.out)"
+
+      - name: Smoke test the live site
+        if: steps.secrets.outputs.ready == 'true'
+        # Waits until the API reports this commit, then logs in with the demo analyst,
+        # scores a return and opens the dashboard. Free Render builds take a few minutes.
+        run: python3 scripts/smoke_test.py --api "$LIVE_API_URL" --dashboard "$LIVE_DASHBOARD_URL" --commit "$COMMIT_SHA"

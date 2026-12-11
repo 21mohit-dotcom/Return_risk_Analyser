@@ -24,6 +24,7 @@ from app.api.v1.router import api_router
 from app.core import metrics
 from app.core.config import settings
 from app.core.logging import configure_logging, request_id_var
+from app.ml.bundle import ensure_model_bundle
 from app.ml.cache import HistoryCache
 from app.ml.compare import ModelComparison
 from app.ml.scorer import ReturnScorer
@@ -47,6 +48,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     The model is loaded here, ONCE, not on every request: unpickling it takes
     about a second, scoring with it takes milliseconds.
     """
+    # On a fresh cloud server models/ is empty: fetch it once (no-op locally).
+    ensure_model_bundle(settings.model_bundle_url, settings.model_path)
     app.state.scorer = ReturnScorer.from_path(settings.model_path, settings.medium_band_ratio)
     metrics.set_model_info(
         app.state.scorer.version, "model" if app.state.scorer.model_loaded else "rules"
@@ -138,6 +141,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

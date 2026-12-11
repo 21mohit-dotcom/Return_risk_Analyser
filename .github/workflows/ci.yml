@@ -165,4 +165,4 @@ jobs:
       - name: Production build
         run: npm run build
 
-  # Phase 5 adds a `deploy` workflow that runs on main after these pass.
+  # Phase 5: .github/workflows/deploy.yml deploys main after all of these pass.

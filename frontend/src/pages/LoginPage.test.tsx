@@ -34,4 +34,19 @@ describe("LoginPage", () => {
     renderLogin();
     expect(screen.getByRole("button", { name: "Log in" })).toBeDisabled();
   });
+
+  it("fills a demo account in one click", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    renderLogin();
+    await userEvent.click(screen.getByRole("button", { name: "Use analyst" }));
+    expect(screen.getByLabelText("Email")).toHaveValue("analyst@returnguard.dev");
+    expect(screen.getByLabelText("Password")).toHaveValue("analyst-demo-pass");
+    expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
+  });
+
+  it("says the server is starting when the health check is slow", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    renderLogin();
+    expect(await screen.findByRole("status", {}, { timeout: 4000 })).toHaveTextContent("Starting the server");
+  });
 });
