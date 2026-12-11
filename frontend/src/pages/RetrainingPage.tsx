@@ -1,15 +1,16 @@
 // Retraining results: what each retraining run changed, good or bad, in plain words.
 // Reads GET /model/retraining (the same data as the Model page's Retraining tab,
 // which keeps the technical metrics). Both analysts and admins see this page.
-import { ArrowDown, ArrowUp, Check, Minus, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowDown, ArrowUp, Check, ExternalLink, Minus, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useRetraining } from "../api/hooks";
-import type { RetrainingOverview, RetrainRun } from "../api/types";
+import { useRetrainJobs, useRetraining, useStartRetrain } from "../api/hooks";
+import type { RetrainingOverview, RetrainJob, RetrainRun } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import { EmptyState, ErrorState } from "../components/states";
 import { row, td, tdNum, th, thNum } from "../components/table";
-import { ButtonLink, PageHeader, Panel } from "../components/ui";
+import { Button, ButtonLink, PageHeader, Panel, Select } from "../components/ui";
 import { CHART } from "../lib/chart";
 import { cx } from "../lib/cx";
 import { formatDate, formatDateTime } from "../lib/format";
@@ -55,6 +56,7 @@ function Results({ d, selected, onSelect }: { d: RetrainingOverview; selected?: 
   return (
     <div className="space-y-6">
       <NextRun d={d} />
+      <RetrainJobsPanel d={d} />
       {run ? (
         <>
           <RunResult run={run} isLatest={run.id === d.runs[0]?.id} />
@@ -72,12 +74,103 @@ function Results({ d, selected, onSelect }: { d: RetrainingOverview; selected?: 
       ) : (
         <Panel>
           <EmptyState title="No retraining runs yet">
-            Results appear here after the first run (<code className="font-mono">docker compose run --rm retrain</code>). A run
-            starts once analysts have reviewed {d.policy.min_new_labels} returns since the last one.
+            Results appear here after the first retraining run. A run can start once analysts have reviewed{" "}
+            {d.policy.min_new_labels} returns since the last one.
           </EmptyState>
         </Panel>
       )}
     </div>
+  );
+}
+
+// --------------------------------------------------------------------------------------
+// Start a retraining run (live site: GitHub Actions does the work)
+// --------------------------------------------------------------------------------------
+
+const JOB_STATE: Record<string, { label: string; tone: string }> = {
+  queued: { label: "Waiting to start", tone: "text-muted" },
+  in_progress: { label: "Running", tone: "text-accent" },
+  success: { label: "Finished", tone: "text-low" },
+  failure: { label: "Failed", tone: "text-high" },
+  cancelled: { label: "Cancelled", tone: "text-muted" },
+};
+
+function jobState(job: RetrainJob) {
+  const key = job.status === "completed" ? (job.conclusion ?? "failure") : job.status;
+  return JOB_STATE[key] ?? { label: key.replace("_", " "), tone: "text-muted" };
+}
+
+function RetrainJobsPanel({ d }: { d: RetrainingOverview }) {
+  const { user } = useAuth();
+  const q = useRetrainJobs();
+  const start = useStartRetrain();
+  const [mode, setMode] = useState<"promote" | "dry-run">("promote");
+  if (!q.data?.enabled) return null; // local setup: retrain with docker compose instead
+  const isAdmin = user?.role === "admin";
+  const ready = d.labels.since_last_run >= d.policy.min_new_labels;
+  const latest = q.data.jobs[0];
+  return (
+    <Panel className="px-5 py-4 text-[13px]">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-xl">
+          <h2 className="font-medium">Retraining runs</h2>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            A run trains a new model with the analyst reviews and swaps it in only if it catches fraud as well and costs
+            no more. It takes about 10 minutes; the server then restarts with the result.
+          </p>
+        </div>
+        {isAdmin && (
+          <div className="flex items-center gap-2">
+            <label className="sr-only" htmlFor="retrain-mode">
+              Run mode
+            </label>
+            <Select id="retrain-mode" value={mode} onChange={(e) => setMode(e.target.value as "promote" | "dry-run")}>
+              <option value="promote">Retrain and swap if better</option>
+              <option value="dry-run">Compare only</option>
+            </Select>
+            <Button
+              variant="primary"
+              disabled={!ready || q.data.running || start.isPending}
+              title={!ready ? `${d.policy.min_new_labels - d.labels.since_last_run} more reviews needed` : undefined}
+              onClick={() => start.mutate(mode)}
+            >
+              {q.data.running ? "Run in progress" : start.isPending ? "Starting..." : "Run retraining"}
+            </Button>
+          </div>
+        )}
+      </div>
+      {start.isError && (
+        <p role="alert" className="mt-3 rounded-ui border border-high/30 bg-high-soft px-3 py-2 text-high">
+          {start.error.message}
+        </p>
+      )}
+      {latest && latest.status === "completed" && latest.conclusion === "success" && !q.data.running && (
+        <p className="mt-3 text-xs text-muted">
+          The last run finished. If it swapped the model, the new one is live a few minutes later.
+        </p>
+      )}
+      {q.data.jobs.length > 0 && (
+        <ul className="mt-3 divide-y divide-line border-t border-line">
+          {q.data.jobs.map((job) => {
+            const state = jobState(job);
+            return (
+              <li key={job.id} className="flex items-center justify-between gap-4 py-2">
+                <span className={cx("font-medium", state.tone)}>{state.label}</span>
+                <span className="num text-xs text-muted">{formatDateTime(job.started_at)}</span>
+                <a
+                  href={job.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto inline-flex items-center gap-1 text-xs text-accent hover:underline"
+                >
+                  Log <ExternalLink size={12} aria-hidden />
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }
 

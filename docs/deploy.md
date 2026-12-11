@@ -179,12 +179,33 @@ From now on every merge to `main` goes: **CI green > deploy > smoke test**, by i
 
 ---
 
+## Step 10 (optional). "Run retraining" button on the website
+
+With this, an admin can click **Run retraining** on the Retraining page. The API asks
+GitHub to run the **Retrain live model** workflow, and the page shows the run's status.
+The GitHub token stays on the server; the browser never sees it.
+
+1. GitHub: click your photo (top right) > **Settings** > **Developer settings** (bottom left)
+   > **Personal access tokens** > **Fine-grained tokens** > **Generate new token**.
+   - Token name: `returnguard-retrain`
+   - Expiration: 90 days (make a new one when it expires)
+   - Repository access: **Only select repositories** > `Return_risk_Analyser`
+   - Permissions > Repository permissions > **Actions: Read and write**
+   - Click **Generate token** and copy it (it starts with `github_pat_`). It is shown once.
+2. Render > `returnguard-api` > **Environment** > **Add Environment Variable**:
+   `GITHUB_ACTIONS_TOKEN` = the token. Click **Save, rebuild, and deploy**.
+3. Log in as admin > **Retraining**. The "Retraining runs" box appears with the button.
+
+Safety: the button only works with 20 or more new reviews, only one run at a time, and
+the run swaps the model only if it is not worse. The token can do nothing except Actions
+on this one repo.
+
 ## Everyday commands
 
 | I want to... | Do this |
 |---|---|
 | Ship a code change | Merge the PR. CI runs, then Deploy runs by itself. |
-| Retrain with the verdicts made on the live site | Actions > **Retrain live model** > Run workflow. Keeps the live data; swaps the model only if it is not worse. Needs 20 new verdicts (or tick "force"). Results show on the Retraining page. |
+| Retrain with the verdicts made on the live site | Admin > Retraining > **Run retraining** (after Step 10), or Actions > **Retrain live model** > Run workflow. Keeps the live data; swaps the model only if it is not worse. Needs 20 new verdicts (or tick "force"). Results show on the Retraining page. |
 | Start over: new data, new model | Actions > **Bootstrap live demo** > Run workflow. (It empties the tables.) |
 | See API logs | Render > `returnguard-api` > **Logs** |
 | Check the live site by hand | `python scripts/smoke_test.py --api <API URL> --dashboard <DASHBOARD URL>` |

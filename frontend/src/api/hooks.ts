@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, send } from "./client";
 import type {
+  RetrainJobs,
   Activity,
   ApiHealth,
   Band,
@@ -223,6 +224,37 @@ export function useRetraining() {
     queryKey: ["model", "retraining"],
     queryFn: () => get<RetrainingOverview>("/model/retraining"),
     staleTime: 60_000,
+  });
+}
+
+/** Runs of the "Retrain live model" workflow. Checked every 15 s while one is running. */
+export function useRetrainJobs() {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ["model", "retraining", "jobs"],
+    queryFn: async () => {
+      const before = client.getQueryData<RetrainJobs>(["model", "retraining", "jobs"]);
+      const jobs = await get<RetrainJobs>("/model/retraining/jobs");
+      // A run just finished: the results and live model may have changed.
+      if (before?.running && !jobs.running) {
+        void client.invalidateQueries({ queryKey: ["model", "retraining"], exact: true });
+      }
+      return jobs;
+    },
+    refetchInterval: (query) => (query.state.data?.running ? 15_000 : false),
+    retry: false,
+  });
+}
+
+export function useStartRetrain() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: "promote" | "dry-run") => send<RetrainJobs>("POST", "/model/retraining/jobs", { mode }),
+    onSuccess: (jobs) => {
+      client.setQueryData(["model", "retraining", "jobs"], { ...jobs, running: true });
+      // GitHub lists a new run a few seconds after it is requested.
+      window.setTimeout(() => void client.invalidateQueries({ queryKey: ["model", "retraining", "jobs"] }), 5000);
+    },
   });
 }
 
