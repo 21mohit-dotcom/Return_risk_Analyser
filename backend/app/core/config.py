@@ -81,6 +81,34 @@ class Settings(BaseSettings):
     # How long a customer's history stays in Redis before it is read from Postgres again.
     feature_cache_seconds: int = 600
 
+    # ---------- Rate limiting (Phase 6) ----------
+    # Limits are "<count>/<period>", counted per caller in a moving window kept in
+    # Redis, so every API container shares the same counts. If Redis is down each
+    # container counts in its own memory instead (the API keeps working).
+    rate_limit_enabled: bool = True
+    rate_limit_storage_uri: str | None = None  # empty = REDIS_URL; "memory://" for no Redis
+    # Login, per IP address: slows down password guessing.
+    rate_limit_login: str = "10/minute"
+    # POST /score/return. The checkout service (X-API-Key) is trusted and busy; a person
+    # using the dashboard sandbox needs far less.
+    rate_limit_score_service: str = "3000/minute"
+    rate_limit_score_user: str = "60/minute"
+    # Every other endpoint, per caller and endpoint.
+    rate_limit_default: str = "300/minute"
+
+    # ---------- Monitoring (Phase 6) ----------
+    # If set, GET /metrics needs "Authorization: Bearer <this token>". Empty = open,
+    # fine on a laptop or a private network; set it when the API is on the internet.
+    metrics_token: str | None = None
+    # Score drift: the first `drift_reference_days` of scored returns are the
+    # baseline, compared with the latest `drift_window_days`.
+    drift_reference_days: int = 60
+    drift_window_days: int = 30
+    # Fewer returns than this in either period = "not enough data". PSI over 10 bins has
+    # a noise floor of about 9 * (1/n_ref + 1/n_cur): with 200 returns that is ~0.05,
+    # safely under the 0.1 "watch" line; with 50 it would be ~0.2 (false alarms).
+    drift_min_returns: int = 200
+
     @field_validator("database_url", mode="after")
     @classmethod
     def _use_psycopg_driver(cls, value: str) -> str:
@@ -111,7 +139,7 @@ class Settings(BaseSettings):
         # Browsers send "https://x.vercel.app"; a pasted "https://x.vercel.app/" would never match.
         return [origin.rstrip("/") for origin in value]
 
-    @field_validator("cors_origin_regex", "model_bundle_url", mode="before")
+    @field_validator("cors_origin_regex", "model_bundle_url", "metrics_token", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

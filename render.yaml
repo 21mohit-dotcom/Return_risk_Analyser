@@ -20,10 +20,17 @@ services:
         value: production
       - key: PORT # the port uvicorn listens on (backend/Dockerfile)
         value: "8000"
+      # Render's proxy sits in front of the API. Trust its X-Forwarded-For header, so
+      # rate limits count each visitor's real IP, not the proxy's one shared IP.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
       - key: LOG_LEVEL
         value: INFO
       # Long random secret for signing login tokens, created by Render once.
       - key: JWT_SECRET
+        generateValue: true
+      # GET /metrics (Prometheus) needs "Authorization: Bearer <this>" on the internet.
+      - key: METRICS_TOKEN
         generateValue: true
       # Public demo logins (analyst@returnguard.dev / admin@returnguard.dev).
       - key: DEMO_MODE

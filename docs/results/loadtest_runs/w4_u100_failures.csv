@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /auth/login,HTTPError('429 Client Error: Too Many Requests for url: POST /auth/login'),55,2026-12-10T20:42:07Z,2026-12-10T20:43:05Z

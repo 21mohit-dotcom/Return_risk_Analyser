@@ -1,0 +1,48 @@
+# Alert rules: conditions Prometheus checks every 15 seconds. A rule that stays true
+# for the `for:` time "fires" (see http://localhost:9090/alerts). In production an
+# Alertmanager would then send it to Slack, email or a pager.
+groups:
+  - name: returnguard
+    rules:
+      - alert: HighErrorRate
+        # More than 5% of requests failed with a server error over 5 minutes.
+        expr: >
+          sum(rate(returnguard_http_requests_total{status=~"5.."}[5m]))
+          / sum(rate(returnguard_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 5% of API requests are failing"
+
+      - alert: SlowScoring
+        # 95% of scoring requests should finish within 100 ms (our target); alert at 300 ms.
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(returnguard_http_request_duration_seconds_bucket{route="/api/v1/score/return"}[5m])))
+          > 0.3
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "p95 of POST /score/return is above 300 ms"
+
+      - alert: ManyRateLimited
+        expr: sum(rate(returnguard_rate_limited_total[5m])) > 1
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 1 request a second is refused by the rate limiter"
+
+      - alert: ModelFallbackInUse
+        # The rule baseline is scoring instead of the model (model file missing or broken).
+        expr: sum(rate(returnguard_scores_total{scorer="rules"}[10m])) > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Returns are being scored by the backup rules, not the model"
+
+      - alert: ScoreOrInputDrift
+        # Updated each time someone opens the System health page (or calls /monitoring/drift).
+        expr: max(returnguard_drift_psi) > 0.25
+        for: 1h
+        labels: { severity: ticket }
+        annotations:
+          summary: "New returns look different from the reference period (PSI above 0.25)"

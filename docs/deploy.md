@@ -22,7 +22,7 @@ You do it once. It takes about **1 hour**, most of it waiting.
 | API | Render web service | 512 MB RAM (we use about 300 MB). **Sleeps after 15 min idle**, wakes in about 1 min. |
 | Dashboard | Vercel | Plenty for a demo. |
 | Database | Neon Postgres | 1 GB (we use about 80 MB). Sleeps after 5 min idle, wakes in about 1 second. |
-| Cache | Upstash Redis | 500,000 commands a month. |
+| Cache and rate limits | Upstash Redis | 500,000 commands a month. Enough for a demo, but **never run the Locust load test against the live site**: it would use up the month in minutes. |
 | Model file | GitHub Release `model-latest` | about 2 MB. The API downloads it when it starts. |
 
 Why the model is a release file and not in git: model files are binary and change
@@ -205,8 +205,12 @@ From now on every merge to `main` goes: **CI green > deploy > smoke test**, by i
 
 - **12-factor config**: the same Docker image runs on your laptop and on Render. Only
   environment variables change (`DATABASE_URL`, `REDIS_URL`, `CORS_ORIGINS`, ...).
-- **Secrets never in git**: Render creates `JWT_SECRET` itself (`generateValue` in
-  `render.yaml`); the rest are pasted into Render and GitHub settings.
+- **Secrets never in git**: Render creates `JWT_SECRET` and `METRICS_TOKEN` itself
+  (`generateValue` in `render.yaml`); the rest are pasted into Render and GitHub settings.
+  `/metrics` on the live API needs `Authorization: Bearer <METRICS_TOKEN>`.
+- **Real client IPs behind a proxy**: Render's load balancer forwards every request, so
+  `FORWARDED_ALLOW_IPS=*` tells uvicorn to trust its `X-Forwarded-For` header. Without
+  it, every visitor would share one IP and one login rate limit.
 - **Infrastructure as code**: `render.yaml` and `frontend/vercel.json` describe the
   hosting, so anyone can recreate it from the repo.
 - **Deploy only green builds**: `deploy.yml` runs after the CI workflow and only if it

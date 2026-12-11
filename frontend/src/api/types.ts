@@ -490,3 +490,83 @@ export interface RetrainingOverview {
   };
   runs: RetrainRun[];
 }
+
+// ---------- Monitoring (GET /monitoring/api and /monitoring/drift) ----------
+
+export type HealthStatus = "healthy" | "warning" | "problem" | "idle";
+export type DriftStatus = "stable" | "watch" | "drift" | "not_enough_data";
+export type PsiStatus = "stable" | "watch" | "drift";
+
+export interface MinutePoint {
+  minute: string;
+  requests: number;
+  errors: number;
+  p95_ms: number | null;
+}
+
+export interface EndpointStat {
+  method: string;
+  route: string;
+  requests: number;
+  errors: number;
+  rate_limited: number;
+  p95_ms: number;
+}
+
+export interface ApiHealth {
+  status: HealthStatus;
+  findings: string[];
+  window_minutes: number;
+  process_started_at: string;
+  requests: number;
+  errors: number;
+  client_errors: number;
+  rate_limited: number;
+  error_rate: number;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  p99_ms: number | null;
+  per_minute: MinutePoint[];
+  endpoints: EndpointStat[];
+  scoring: {
+    saved_scores: number;
+    rules_fallback: number;
+    p50_ms: number | null;
+    p95_ms: number | null;
+    high_share: number | null;
+  };
+  model_version: string;
+  scorer: "model" | "rules";
+}
+
+export interface DriftPeriod {
+  start: string;
+  end: string;
+  returns: number;
+  avg_score: number | null;
+  high_share: number | null;
+  model_versions: string[];
+}
+
+export interface FeatureDrift {
+  name: string;
+  label: string;
+  psi: number;
+  status: PsiStatus;
+  reference: string;
+  current: string;
+}
+
+export interface DriftReport {
+  status: DriftStatus;
+  summary: string;
+  checked_at: string;
+  reference: DriftPeriod | null;
+  current: DriftPeriod | null;
+  score_psi: number | null;
+  score_status: PsiStatus | null;
+  score_bins: { label: string; reference_share: number; current_share: number }[];
+  features: FeatureDrift[];
+  notes: string[];
+  thresholds: { watch: number; drift: number };
+}
