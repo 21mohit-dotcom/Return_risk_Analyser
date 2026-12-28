@@ -69,7 +69,7 @@ export function Layout() {
                         : "border-transparent text-white/65 hover:text-white"
                       : isActive
                         ? "border-accent font-medium text-ink"
-                        : "border-transparent text-muted hover:text-ink",
+                        : "border-transparent text-muted hover:border-line-strong hover:text-ink",
                   )
                 }
               >

@@ -9,15 +9,15 @@ import { cx } from "../lib/cx";
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-white border-accent hover:bg-accent-hover hover:border-accent-hover",
-  secondary: "bg-surface text-ink border-line-strong hover:bg-sunken",
-  danger: "bg-surface text-high border-high/50 hover:bg-high-soft",
+  primary: "pressable [--side:#0a4a45] bg-accent text-white border-accent hover:bg-[#0c8379] active:bg-accent-hover",
+  secondary: "pressable bg-surface text-ink border-line-strong hover:border-ink-2/40 hover:bg-[#fbfbf9] active:bg-sunken",
+  danger: "pressable [--side:#b42318] bg-surface text-high border-high hover:bg-high-soft",
   ghost: "bg-transparent text-ink-2 border-transparent hover:bg-sunken",
 };
 
 const BUTTON =
   "inline-flex h-8 items-center justify-center gap-1.5 rounded-ui border px-3 text-[13px] font-medium " +
-  "transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+  "disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Button({
   variant = "secondary",
@@ -123,5 +123,5 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 }
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cx("rounded-ui border border-line bg-surface", className)}>{children}</section>;
+  return <section className={cx("rounded-ui border border-line bg-surface shadow-lying", className)}>{children}</section>;
 }

@@ -25,13 +25,16 @@ move on". Everything else (customers, charts, rules) supports that job.
 ## Shape and depth
 
 - One radius: 6px. Chips use 3px.
-- Borders, not shadows. The only shadow is on the case drawer, because it floats above the page.
+- Panels lie on the page: a border and one low, warm shadow (`shadow-lying`), the same everywhere. The case drawer has a
+  larger one, because it floats above the page.
+- Buttons have a solid 3px lower edge and go down onto the page when pressed (`pressable`). Filters use 2px, and one
+  that is on stays down. Links and tabs are flat, so what looks like a button is one.
 - No gradients, no glass, no glow.
 
 ## Icons and motion
 
 - One icon set: Lucide, 16px, stroke 1.75. No emoji anywhere.
-- Motion: 150 ms on hover and on the drawer slide. Nothing fades in on load, nothing pulses (the loading skeleton dims slowly, and stops for people who ask for reduced motion).
+- Motion: 70 ms for a button going down, 150 ms on hover and on the drawer slide. A table row that leads somewhere rises off the table, with a teal edge. Nothing fades in on load, nothing pulses (the loading skeleton dims slowly, and stops for people who ask for reduced motion).
 
 ## Layout per task
 
@@ -64,7 +67,7 @@ to do next.
 | 2 | Purple/indigo gradient or purple button | No: one teal, no gradients |
 | 3 | Centered hero with one CTA | No: the home page is the work queue |
 | 4 | 3 or 4 equal cards with icons | No: one hero number, the rest is a table |
-| 5 | Very round corners, soft shadows | No: 6px, borders |
+| 5 | Very round corners, soft shadows | No: 6px, and one low shadow that shows what lies on the page |
 | 6 | Emoji as icons | No: Lucide only |
 | 7 | Buzzwords, many em-dashes | No |
 | 8 | Fake or perfect data | No: real Olist customers, long names and blanks shown as they are |

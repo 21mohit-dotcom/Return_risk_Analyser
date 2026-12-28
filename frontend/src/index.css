@@ -36,6 +36,10 @@
   --color-low-soft: #eef4e4;
 
   --radius-ui: 6px;
+
+  /* Warm and low, like paper on a desk. The second one is for what the mouse is on. */
+  --shadow-lying: 0 1px 2px rgb(66 52 30 / 7%), 0 6px 14px -8px rgb(66 52 30 / 20%);
+  --shadow-risen: 0 2px 4px rgb(66 52 30 / 8%), 0 14px 24px -12px rgb(66 52 30 / 34%);
 }
 
 @layer base {
@@ -61,6 +65,32 @@
 @utility num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A button with a solid lower edge that goes down when it is pressed. --side is the colour of
+ * the edge. The page around it does not move. A filter that is on (aria-pressed) stays down.
+ */
+@utility pressable {
+  --edge: 3px;
+  box-shadow: 0 var(--edge) 0 var(--side, var(--color-line-strong)), 0 7px 10px -5px rgb(66 52 30 / 28%);
+  transition: transform 70ms, box-shadow 70ms, background-color 120ms, border-color 120ms;
+  &:active:not(:disabled),
+  &[aria-pressed="true"] {
+    transform: translateY(var(--edge));
+    box-shadow: inset 0 2px 3px rgb(27 27 25 / 20%);
+  }
+}
+
+/* A table row that leads somewhere rises off the table under the mouse. */
+@utility rising-row {
+  position: relative;
+  transition: background-color 150ms, box-shadow 150ms;
+  &:hover {
+    z-index: 1;
+    box-shadow: inset 3px 0 0 var(--color-accent), 0 1px 0 var(--color-accent), 0 -1px 0 var(--color-accent),
+      0 8px 16px -6px rgb(66 52 30 / 30%);
+  }
 }
 
 @utility skeleton {

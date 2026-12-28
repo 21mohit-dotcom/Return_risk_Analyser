@@ -51,7 +51,7 @@ export function PrCurves({ models, initial }: { models: ModelResult[]; initial: 
             aria-pressed={m.name === focus}
             onClick={() => setFocus(m.name)}
             className={cx(
-              "h-7 rounded-ui border px-2.5 text-xs transition-colors duration-150",
+              "h-7 rounded-ui border px-2.5 text-xs pressable [--edge:2px]",
               m.name === focus
                 ? "border-accent bg-accent-soft font-medium text-accent"
                 : "border-line bg-surface text-ink-2 hover:bg-sunken",

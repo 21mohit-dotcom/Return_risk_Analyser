@@ -688,7 +688,7 @@ function Training({ r }: { r: EvaluationReport }) {
             aria-pressed={c.name === m.name}
             onClick={() => setParams({ tab: "training", candidate: c.name }, { replace: true })}
             className={cx(
-              "h-7 rounded-ui border px-2.5 text-xs transition-colors duration-150",
+              "h-7 rounded-ui border px-2.5 text-xs pressable [--edge:2px]",
               c.name === m.name ? "border-accent bg-accent-soft font-medium text-accent" : "border-line bg-surface text-ink-2 hover:bg-sunken",
             )}
           >

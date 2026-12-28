@@ -43,7 +43,7 @@ function FacetGroup({
   return (
     <fieldset>
       <legend className="mb-1.5 text-xs font-medium text-muted">{label}</legend>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-x-1.5 gap-y-2.5">
         {!facets &&
           Array.from({ length: 4 }, (_, i) => <span key={i} className="skeleton h-7 w-24" aria-hidden="true" />)}
         {facets?.length === 0 && <span className="text-xs text-muted">None</span>}
@@ -57,7 +57,7 @@ function FacetGroup({
               onClick={() => onPick(active ? null : f.key)}
               title={`${formatCount(f.cases)} cases, ${formatMoneyRound(f.refund_amount)} held`}
               className={cx(
-                "inline-flex h-7 items-center gap-1.5 rounded-ui border px-2 text-[13px] transition-colors duration-150",
+                "inline-flex h-7 items-center gap-1.5 rounded-ui border px-2 text-[13px] pressable [--edge:2px]",
                 active
                   ? "border-accent bg-accent-soft text-ink"
                   : "border-line-strong bg-surface text-ink-2 hover:border-ink-2/40 hover:text-ink",

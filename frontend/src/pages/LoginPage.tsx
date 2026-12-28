@@ -86,7 +86,11 @@ export function LoginPage() {
       </aside>
 
       <div className="flex items-center justify-center p-6">
-        <form onSubmit={onSubmit} className="w-full max-w-[340px]" noValidate>
+        <form
+          onSubmit={onSubmit}
+          className="w-full max-w-[390px] rounded-ui border border-line bg-surface p-6 shadow-lying"
+          noValidate
+        >
           <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Log in</h1>
           <p className="mt-1 mb-6 text-[13px] text-muted">Analyst and admin accounts only.</p>
           {waking && (

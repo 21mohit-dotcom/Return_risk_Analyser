@@ -559,7 +559,7 @@ const TERMS: [string, string][] = [
 
 function Terms() {
   return (
-    <details className="rounded-ui border border-line bg-surface px-5 py-3 text-[13px]">
+    <details className="rounded-ui border border-line bg-surface shadow-lying px-5 py-3 text-[13px]">
       <summary className="cursor-pointer font-medium select-none">What the terms mean</summary>
       <dl className="mt-3 grid gap-x-8 gap-y-2 sm:grid-cols-[180px_1fr]">
         {TERMS.map(([term, text]) => (

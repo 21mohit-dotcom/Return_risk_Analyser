@@ -4,4 +4,4 @@ export const thNum = "px-3 py-2 text-right text-xs font-medium text-muted whites
 export const td = "px-3 py-2.5 align-middle";
 export const tdNum = "num px-3 py-2.5 text-right align-middle whitespace-nowrap";
 export const row = "border-b border-line last:border-0";
-export const clickableRow = `${row} cursor-pointer transition-colors duration-150 hover:bg-sunken focus-visible:bg-accent-soft focus-visible:outline-none`;
+export const clickableRow = `${row} cursor-pointer rising-row hover:bg-surface focus-visible:bg-accent-soft focus-visible:outline-none`;
